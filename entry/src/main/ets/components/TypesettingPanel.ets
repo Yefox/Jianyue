@@ -65,12 +65,12 @@ export struct TypesettingPanel {
           Column() {
             Text('主题色').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
             Row() {
-              this.ColorDot(ReaderTheme.LIGHT)
-              this.ColorDot(ReaderTheme.SEPIA)
-              this.ColorDot(ReaderTheme.GRAY)
-              this.ColorDot(ReaderTheme.GREEN)
-              this.ColorDot(ReaderTheme.OLED)
-              this.ColorDot(ReaderTheme.DARK)
+              this.ColorDot('米白', ReaderTheme.LIGHT)
+              this.ColorDot('羊皮', ReaderTheme.SEPIA)
+              this.ColorDot('浅灰', ReaderTheme.GRAY)
+              this.ColorDot('淡绿', ReaderTheme.GREEN)
+              this.ColorDot('淡蓝', ReaderTheme.OLED)
+              this.ColorDot('暗灰', ReaderTheme.DARK)
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceEvenly)
@@ -179,32 +179,38 @@ export struct TypesettingPanel {
     .padding({ bottom: 16 })
   }
 
-  /** 取主题背景色（用于预设卡 preview 与主题色圆点） */
+  /** 取主题背景色（用于主题色圆点预览） */
   private themeBg(theme: ReaderTheme): string {
     const s: ReaderSettings = ReaderSettings.default();
     s.theme = theme;
     return s.backgroundColor();
   }
 
-  /** 主题色圆点 */
+  /** 主题色圆点（带短标签，选中标记叠在圆点中央） */
   @Builder
-  ColorDot(theme: ReaderTheme) {
+  ColorDot(label: string, theme: ReaderTheme) {
     Column() {
-      Row()
-        .width(30)
-        .height(30)
-        .backgroundColor(this.themeBg(theme))
-        .borderRadius(15)
-        .border({ width: 1, color: '#C8C8C8' })
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-      if (this.settings.theme === theme) {
+      Stack() {
         Row()
-          .width(10)
-          .height(10)
-          .borderRadius(5)
-          .backgroundColor(UiStyle.PRIMARY)
+          .width(30)
+          .height(30)
+          .backgroundColor(this.themeBg(theme))
+          .borderRadius(15)
+          .border({ width: 1, color: '#C8C8C8' })
+        if (this.settings.theme === theme) {
+          Row()
+            .width(10)
+            .height(10)
+            .borderRadius(5)
+            .backgroundColor(UiStyle.PRIMARY)
+        }
       }
+      .width(30)
+      .height(30)
+      Text(label)
+        .fontSize(11)
+        .fontColor(this.settings.theme === theme ? UiStyle.PRIMARY : UiStyle.TEXT_SECONDARY)
+        .margin({ top: 4 })
     }
     .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = theme; }); })
   }
