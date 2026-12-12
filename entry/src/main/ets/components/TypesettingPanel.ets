@@ -47,6 +47,52 @@ export struct TypesettingPanel {
 
       Scroll() {
         Column() {
+          // 亮度（参考阅读器：100 为系统亮度，调低叠加遮罩变暗）
+          Column() {
+            Row() {
+              Text('亮度').fontSize(15).width(80)
+              Blank()
+              Text(`${this.settings.brightness}%`).fontSize(13).fontColor(UiStyle.TEXT_SECONDARY)
+            }.width('100%')
+            Slider({ value: this.settings.brightness, min: 20, max: 100, step: 1 })
+              .width('100%')
+              .onChange((value: number): void => {
+                this.update((s: ReaderSettings): void => { s.brightness = value; });
+              })
+          }.width('100%').padding({ top: 10, bottom: 6 })
+
+          // 预设主题卡片（参考阅读器：默认/复古/专注/轻松/护眼/夜间）
+          Column() {
+            Text('主题预设').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
+            Row() {
+              this.PresetCard('默认', ReaderTheme.LIGHT)
+              this.PresetCard('复古', ReaderTheme.SEPIA)
+              this.PresetCard('专注', ReaderTheme.GRAY)
+              this.PresetCard('轻松', ReaderTheme.GREEN)
+              this.PresetCard('护眼', ReaderTheme.BLUE)
+              this.PresetCard('夜间', ReaderTheme.DARK)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .margin({ top: 10 })
+          }.width('100%').padding({ top: 10, bottom: 6 })
+
+          // 主题色圆点（快速切换背景色）
+          Column() {
+            Text('主题色').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
+            Row() {
+              this.ColorDot(ReaderTheme.LIGHT)
+              this.ColorDot(ReaderTheme.GRAY)
+              this.ColorDot(ReaderTheme.SEPIA)
+              this.ColorDot(ReaderTheme.GREEN)
+              this.ColorDot(ReaderTheme.BLUE)
+              this.ColorDot(ReaderTheme.DARK)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .margin({ top: 12 })
+          }.width('100%').padding({ top: 10, bottom: 6 })
+
           // 字号
           Column() {
             Row() {
@@ -103,29 +149,6 @@ export struct TypesettingPanel {
               })
           }.width('100%').padding({ top: 10, bottom: 6 })
 
-          // 主题
-          Row() {
-            Text('主题').fontSize(15).width(80)
-            Blank()
-            Button('明亮')
-              .fontSize(13)
-              .backgroundColor(this.settings.theme === ReaderTheme.LIGHT ? UiStyle.PRIMARY : '#E8E8E8')
-              .fontColor(this.settings.theme === ReaderTheme.LIGHT ? Color.White : '#333333')
-              .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = ReaderTheme.LIGHT; }); })
-            Button('护眼')
-              .fontSize(13)
-              .backgroundColor(this.settings.theme === ReaderTheme.SEPIA ? UiStyle.PRIMARY : '#E8E8E8')
-              .fontColor(this.settings.theme === ReaderTheme.SEPIA ? Color.White : '#333333')
-              .margin({ left: 6 })
-              .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = ReaderTheme.SEPIA; }); })
-            Button('夜间')
-              .fontSize(13)
-              .backgroundColor(this.settings.theme === ReaderTheme.DARK ? UiStyle.PRIMARY : '#E8E8E8')
-              .fontColor(this.settings.theme === ReaderTheme.DARK ? Color.White : '#333333')
-              .margin({ left: 6 })
-              .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = ReaderTheme.DARK; }); })
-          }.width('100%').padding({ top: 12, bottom: 10 })
-
           // 翻页模式
           Row() {
             Text('翻页').fontSize(15).width(80)
@@ -170,5 +193,55 @@ export struct TypesettingPanel {
     .backgroundColor(Color.White)
     .borderRadius({ topLeft: 20, topRight: 20 })
     .padding({ bottom: 16 })
+  }
+
+  /** 取主题背景色（用于预设卡 preview 与主题色圆点） */
+  private themeBg(theme: ReaderTheme): string {
+    const s: ReaderSettings = ReaderSettings.default();
+    s.theme = theme;
+    return s.backgroundColor();
+  }
+
+  /** 主题预设卡片 */
+  @Builder
+  PresetCard(name: string, theme: ReaderTheme) {
+    Column() {
+      Row()
+        .width('100%')
+        .height(44)
+        .backgroundColor(this.themeBg(theme))
+        .borderRadius(6)
+        .border({ width: this.settings.theme === theme ? 2 : 1,
+          color: this.settings.theme === theme ? UiStyle.PRIMARY : '#E0E0E0' })
+      Text(name)
+        .fontSize(12)
+        .fontColor(this.settings.theme === theme ? UiStyle.PRIMARY : UiStyle.TEXT_SECONDARY)
+        .margin({ top: 6 })
+    }
+    .width('15%')
+    .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = theme; }); })
+  }
+
+  /** 主题色圆点 */
+  @Builder
+  ColorDot(theme: ReaderTheme) {
+    Column() {
+      Row()
+        .width(30)
+        .height(30)
+        .backgroundColor(this.themeBg(theme))
+        .borderRadius(15)
+        .border({ width: 1, color: '#C8C8C8' })
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+      if (this.settings.theme === theme) {
+        Row()
+          .width(10)
+          .height(10)
+          .borderRadius(5)
+          .backgroundColor(UiStyle.PRIMARY)
+      }
+    }
+    .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = theme; }); })
   }
 }

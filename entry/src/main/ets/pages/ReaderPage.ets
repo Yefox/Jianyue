@@ -326,6 +326,16 @@ struct ReaderPage {
       .width('100%')
       .height('100%')
 
+      // 亮度遮罩：仅覆盖正文，不拦截点击，不盖住设置/目录等面板
+      if (this.settings.brightness < 100) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(Color.Black)
+          .opacity((100 - this.settings.brightness) / 100 * 0.7)
+          .hitTestBehavior(HitTestMode.Transparent)
+      }
+
       // 以下为悬浮覆盖层，叠在最上层
       if (this.showTypesetting) {
         this.TypesettingOverlay()
