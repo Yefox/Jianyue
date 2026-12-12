@@ -103,8 +103,9 @@ export class WebDavService {
   }
 
   /**
-   * 检查远程备份是否存在（PROPFIND）
-   * 部分 WebDAV 服务对 PROPFIND 支持不一致，失败时返回 false 但可继续尝试下载
+   * 检查远程备份是否存在（HEAD）
+   * 鸿蒙 HTTP 模块不支持 PROPFIND，改用标准 HEAD 请求探测文件存在性。
+   * 部分 WebDAV 服务对 HEAD 支持不一致，失败时返回 false 但可继续尝试下载
    */
   static async exists(config: WebDavConfig): Promise<boolean> {
     if (!config.isConfigured()) {
@@ -114,7 +115,7 @@ export class WebDavService {
     const request = http.createHttp();
     try {
       const response: http.HttpResponse = await request.request(url, {
-        method: 'PROPFIND',
+        method: http.RequestMethod.HEAD,
         header: {
           'Authorization': WebDavService.authHeader(config),
           'Depth': '0'

@@ -33,7 +33,7 @@
       {
         "name": "TtsPlaybackExtension",
         "srcEntry": "./ets/entryability/TtsPlaybackExtension.ets",
-        "type": "service",
+        "type": "appService",
         "exported": false,
         "description": "$string:tts_extension_desc"
       }

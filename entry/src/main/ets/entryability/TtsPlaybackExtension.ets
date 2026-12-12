@@ -1,4 +1,4 @@
-import { ServiceExtensionAbility, Want } from '@kit.AbilityKit';
+import { AppServiceExtensionAbility, Want } from '@kit.AbilityKit';
 import hilog from '@ohos.hilog';
 
 const DOMAIN: number = 0x5A17;
@@ -9,7 +9,7 @@ const TAG: string = 'TtsPlaybackExtension';
  * 当前仅占位：真正的 TTS 合成与后台音频任务在 TtsService 中实现，
  * 本扩展在后续版本用于后台保活与锁屏控件联动。
  */
-export default class TtsPlaybackExtension extends ServiceExtensionAbility {
+export default class TtsPlaybackExtension extends AppServiceExtensionAbility {
   onCreate(want: Want): void {
     hilog.info(DOMAIN, TAG, 'TtsPlaybackExtension onCreate');
   }
