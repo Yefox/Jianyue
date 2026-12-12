@@ -1,7 +1,5 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
-import window from '@ohos.window';
-import common from '@ohos.app.ability.common';
 import { Book, BookFormat } from '../model/Book';
 import { Bookmark } from '../model/Bookmark';
 import { Chapter, LayoutPage, ParsedBook } from '../model/ReadingContent';
@@ -57,21 +55,35 @@ struct ReaderPage {
         }
       }
     }
-    this.settings = await ReaderPreferences.getSettings();
-    await this.loadViewport();
-    await this.loadContent();
+    try {
+      this.settings = await ReaderPreferences.getSettings();
+      await this.loadContent();
+    } catch (err) {
+      // 解析/排版任一环节异常都不允许冒泡导致应用闪退
+      this.parsed = null;
+      this.pages = [];
+      this.pageIndex = 0;
+    }
   }
 
-  /** 获取窗口尺寸作为排版视口 */
-  async loadViewport(): Promise<void> {
-    try {
-      const context = getContext(this) as common.UIAbilityContext;
-      const win = await window.getLastWindow(context);
-      const props = await win.getWindowProperties();
-      // windowRect 是物理像素 px，而排版设置(fontSize/margin)用 vp，必须换算，否则高分屏一页算出行数过多导致溢出
-      this.viewport = { width: px2vp(props.windowRect.width), height: px2vp(props.windowRect.height) };
-    } catch (err) {
-      this.viewport = { width: 360, height: 720 };
+  /**
+   * 视口尺寸由正文区 onAreaChange 提供（ArkUI 的 Area 单位即 vp，与排版设置一致）。
+   * 不使用 window.getWindowProperties()（返回物理像素 px）+ px2vp() 组合：
+   * 该组合在异步生命周期里可能抛异常导致页面闪退。
+   */
+  onViewportChange(width: number, height: number): void {
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    // 尺寸变化很小时忽略，避免频繁重排
+    const dw: number = Math.abs(width - this.viewport.width);
+    const dh: number = Math.abs(height - this.viewport.height);
+    if (dw < 2 && dh < 2) {
+      return;
+    }
+    this.viewport = { width: width, height: height };
+    if (this.parsed) {
+      this.buildPages();
     }
   }
 
@@ -106,8 +118,11 @@ struct ReaderPage {
 
   /** 对当前章节分页 */
   buildPages(): void {
-    if (!this.parsed) {
+    if (!this.parsed || this.parsed.chapters.length === 0) {
       return;
+    }
+    if (this.chapterIndex < 0 || this.chapterIndex >= this.parsed.chapters.length) {
+      this.chapterIndex = 0;
     }
     const chapter: Chapter = this.parsed.chapters[this.chapterIndex];
     this.pages = LayoutEngine.paginate(chapter.text, this.settings, this.viewport);
@@ -240,68 +255,61 @@ struct ReaderPage {
 
   build() {
     Stack() {
-      // 主体纵向布局：顶部工具栏 / 正文 / 底部工具栏，三者互不重叠遮挡
+      // 正文区：全屏 Column（扁平结构，避免嵌套 layoutWeight）
       Column() {
-        // 顶部工具栏（固定在顶部）
-        if (this.showToolbar) {
-          this.TopToolbar()
-        }
-
-        // 正文区（占满剩余空间）
-        Column() {
-          if (this.parsed && this.parsed.chapters.length > 0) {
-            this.ContentArea()
-          } else {
-            Text('正在解析…')
-              .fontSize(16)
-              .fontColor(UiStyle.TEXT_SECONDARY)
-          }
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .onClick((): void => {
-          // 点击正文区唤出/隐藏工具栏
-          this.showToolbar = !this.showToolbar;
-          if (!this.showToolbar) {
-            this.showTypesetting = false;
-          }
-        })
-        .gesture(
-          PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
-            .onActionEnd((event: GestureEvent): void => {
-              if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
-                this.turnPage(event.offsetX < 0 ? 1 : -1);
-              }
-            })
-        )
-
-        // 底部翻页/工具条（固定在底部，不遮挡正文）
-        if (this.showToolbar) {
-          this.BottomBar()
+        if (this.parsed && this.parsed.chapters.length > 0) {
+          this.ContentArea()
+        } else {
+          Text('正在解析…')
+            .fontSize(16)
+            .fontColor(UiStyle.TEXT_SECONDARY)
         }
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(this.settings.backgroundColor())
+      .onAreaChange((oldValue: Area, newValue: Area): void => {
+        this.onViewportChange(Number(newValue.width), Number(newValue.height));
+      })
+      .onClick((): void => {
+        // 点击正文区唤出/隐藏工具栏
+        this.showToolbar = !this.showToolbar;
+        if (!this.showToolbar) {
+          this.showTypesetting = false;
+        }
+      })
+      .gesture(
+        PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
+          .onActionEnd((event: GestureEvent): void => {
+            if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
+              this.turnPage(event.offsetX < 0 ? 1 : -1);
+            }
+          })
+      )
 
-      // 以下为悬浮覆盖层，叠在最上层
-      // 排版面板（底部弹出）
+      // 顶部工具栏（绝对定位贴顶，不遮挡正文）
+      if (this.showToolbar) {
+        this.TopToolbar()
+      }
+
+      // 底部工具栏（绝对定位贴底，不遮挡正文）
+      if (this.showToolbar) {
+        this.BottomBar()
+      }
+
+      // 以下为悬浮覆盖层
       if (this.showTypesetting) {
         this.TypesettingOverlay()
       }
-
-      // 目录抽屉（左侧滑入）
       if (this.showToc) {
         this.TocDrawer()
       }
-
-      // 听书控制条
       if (this.showTtsBar) {
         this.TtsBar()
       }
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(this.settings.backgroundColor())
   }
 
   @Builder
@@ -375,6 +383,7 @@ struct ReaderPage {
       .padding({ left: 16, right: 16, top: 8, bottom: 12 })
     }
     .width('100%')
+    .position({ x: 0, y: 0 })
     .backgroundColor(this.settings.backgroundColor())
     .shadow({ radius: 8, color: '#33000000', offsetY: 2 })
   }
@@ -394,6 +403,8 @@ struct ReaderPage {
     .width('100%')
     .justifyContent(FlexAlign.SpaceEvenly)
     .padding({ top: 12, bottom: 12 })
+    .position({ x: 0, y: '100%' })
+    .markAnchor({ x: 0, y: '100%' })
     .backgroundColor(this.settings.backgroundColor())
   }
 
