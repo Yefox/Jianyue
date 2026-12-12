@@ -406,6 +406,18 @@ struct ReaderPage {
       .width('100%')
       .height('100%')
 
+      // 页码：固定在页面最底部，不占正文排版空间，不拦截点击
+      Text(`${this.pageIndex + 1} / ${this.pages.length}`)
+        .fontSize(12)
+        .fontColor(this.settings.textColor())
+        .opacity(0.5)
+        .width('100%')
+        .textAlign(TextAlign.Center)
+        .position({ x: 0, y: '100%' })
+        .markAnchor({ x: 0, y: '100%' })
+        .margin({ bottom: 6 })
+        .hitTestBehavior(HitTestMode.Transparent)
+
       // 亮度遮罩：仅覆盖正文，不拦截点击，不盖住设置/目录等面板
       if (this.settings.brightness < 100) {
         Column()
@@ -445,13 +457,6 @@ struct ReaderPage {
           .textAlign(TextAlign.Start)
           .width('100%')
       }
-      Blank()
-      // 页码
-      Text(`${this.pageIndex + 1} / ${this.pages.length}`)
-        .fontSize(12)
-        .fontColor(this.settings.textColor())
-        .opacity(0.5)
-        .margin({ top: 12 })
     }
     .width('100%')
     .height('100%')
