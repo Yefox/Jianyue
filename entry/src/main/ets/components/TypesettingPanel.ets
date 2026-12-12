@@ -61,22 +61,6 @@ export struct TypesettingPanel {
               })
           }.width('100%').padding({ top: 10, bottom: 6 })
 
-          // 预设主题卡片（六套：米白纸感/暖黄羊皮/浅灰雾面/淡绿护眼/OLED夜间/暗灰夜间）
-          Column() {
-            Text('主题预设').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
-            Row() {
-              this.PresetCard('米白', ReaderTheme.LIGHT)
-              this.PresetCard('羊皮', ReaderTheme.SEPIA)
-              this.PresetCard('浅灰', ReaderTheme.GRAY)
-              this.PresetCard('淡绿', ReaderTheme.GREEN)
-              this.PresetCard('OLED', ReaderTheme.OLED)
-              this.PresetCard('暗灰', ReaderTheme.DARK)
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
-            .margin({ top: 10 })
-          }.width('100%').padding({ top: 10, bottom: 6 })
-
           // 主题色圆点（六套主题快速切换）
           Column() {
             Text('主题色').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
@@ -200,26 +184,6 @@ export struct TypesettingPanel {
     const s: ReaderSettings = ReaderSettings.default();
     s.theme = theme;
     return s.backgroundColor();
-  }
-
-  /** 主题预设卡片 */
-  @Builder
-  PresetCard(name: string, theme: ReaderTheme) {
-    Column() {
-      Row()
-        .width('100%')
-        .height(44)
-        .backgroundColor(this.themeBg(theme))
-        .borderRadius(6)
-        .border({ width: this.settings.theme === theme ? 2 : 1,
-          color: this.settings.theme === theme ? UiStyle.PRIMARY : '#E0E0E0' })
-      Text(name)
-        .fontSize(12)
-        .fontColor(this.settings.theme === theme ? UiStyle.PRIMARY : UiStyle.TEXT_SECONDARY)
-        .margin({ top: 6 })
-    }
-    .width('15%')
-    .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = theme; }); })
   }
 
   /** 主题色圆点 */
