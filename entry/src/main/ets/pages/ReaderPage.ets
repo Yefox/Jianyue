@@ -255,48 +255,53 @@ struct ReaderPage {
 
   build() {
     Stack() {
-      // 正文区：全屏 Column（扁平结构，避免嵌套 layoutWeight）
+      // 主体纵向布局：顶部工具栏 / 正文 / 底部工具栏三者各占其位、互不遮挡。
+      // 说明：此前为规避闪退回退成"扁平 Stack + 绝对定位工具栏"，但闪退真因是
+      // JSON.parse 丢失原型方法（已修复），工具栏绝对定位会盖住章节标题，故恢复此结构。
       Column() {
-        if (this.parsed && this.parsed.chapters.length > 0) {
-          this.ContentArea()
-        } else {
-          Text('正在解析…')
-            .fontSize(16)
-            .fontColor(UiStyle.TEXT_SECONDARY)
+        if (this.showToolbar) {
+          this.TopToolbar()
+        }
+
+        // 正文区占满剩余空间，onAreaChange 拿到的即扣除工具栏后的真实 vp 尺寸
+        Column() {
+          if (this.parsed && this.parsed.chapters.length > 0) {
+            this.ContentArea()
+          } else {
+            Text('正在解析…')
+              .fontSize(16)
+              .fontColor(UiStyle.TEXT_SECONDARY)
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .onAreaChange((oldValue: Area, newValue: Area): void => {
+          this.onViewportChange(Number(newValue.width), Number(newValue.height));
+        })
+        .onClick((): void => {
+          // 点击正文区唤出/隐藏工具栏
+          this.showToolbar = !this.showToolbar;
+          if (!this.showToolbar) {
+            this.showTypesetting = false;
+          }
+        })
+        .gesture(
+          PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
+            .onActionEnd((event: GestureEvent): void => {
+              if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
+                this.turnPage(event.offsetX < 0 ? 1 : -1);
+              }
+            })
+        )
+
+        if (this.showToolbar) {
+          this.BottomBar()
         }
       }
       .width('100%')
       .height('100%')
-      .onAreaChange((oldValue: Area, newValue: Area): void => {
-        this.onViewportChange(Number(newValue.width), Number(newValue.height));
-      })
-      .onClick((): void => {
-        // 点击正文区唤出/隐藏工具栏
-        this.showToolbar = !this.showToolbar;
-        if (!this.showToolbar) {
-          this.showTypesetting = false;
-        }
-      })
-      .gesture(
-        PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
-          .onActionEnd((event: GestureEvent): void => {
-            if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
-              this.turnPage(event.offsetX < 0 ? 1 : -1);
-            }
-          })
-      )
 
-      // 顶部工具栏（绝对定位贴顶，不遮挡正文）
-      if (this.showToolbar) {
-        this.TopToolbar()
-      }
-
-      // 底部工具栏（绝对定位贴底，不遮挡正文）
-      if (this.showToolbar) {
-        this.BottomBar()
-      }
-
-      // 以下为悬浮覆盖层
+      // 以下为悬浮覆盖层，叠在最上层
       if (this.showTypesetting) {
         this.TypesettingOverlay()
       }
@@ -383,7 +388,6 @@ struct ReaderPage {
       .padding({ left: 16, right: 16, top: 8, bottom: 12 })
     }
     .width('100%')
-    .position({ x: 0, y: 0 })
     .backgroundColor(this.settings.backgroundColor())
     .shadow({ radius: 8, color: '#33000000', offsetY: 2 })
   }
@@ -403,8 +407,6 @@ struct ReaderPage {
     .width('100%')
     .justifyContent(FlexAlign.SpaceEvenly)
     .padding({ top: 12, bottom: 12 })
-    .position({ x: 0, y: '100%' })
-    .markAnchor({ x: 0, y: '100%' })
     .backgroundColor(this.settings.backgroundColor())
   }
 
