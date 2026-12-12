@@ -27,8 +27,10 @@ struct ReaderPage {
   @State chapterIndex: number = 0;
   @State pages: LayoutPage[] = [];
   @State pageIndex: number = 0;
+  @State progressValue: number = 0;
   @State showToolbar: boolean = false;
   @State showTypesetting: boolean = false;
+  @State brightnessPanel: boolean = false;
   @State showToc: boolean = false;
   @State showTtsBar: boolean = false;
   @State ttsPlaying: boolean = false;
@@ -129,6 +131,7 @@ struct ReaderPage {
     if (this.pageIndex >= this.pages.length) {
       this.pageIndex = 0;
     }
+    this.progressValue = this.overallProgress();
   }
 
   /** 设置变更后重新排版 */
@@ -168,6 +171,7 @@ struct ReaderPage {
 
   /** 保存阅读进度 */
   saveProgress(): void {
+    this.progressValue = this.overallProgress();
     if (!this.book || !this.parsed) {
       return;
     }
@@ -238,6 +242,61 @@ struct ReaderPage {
     this.buildPages();
     this.showToc = false;
     this.saveProgress();
+  }
+
+  /**
+   * 全书阅读进度（0~100），按字符数加权，跨章节统一。
+   * 当前字符位置 = 前面各章字数之和 + 本章当前页起始偏移。
+   */
+  overallProgress(): number {
+    if (!this.parsed || this.parsed.chapters.length === 0) {
+      return 0;
+    }
+    const total: number = this.parsed.totalChars();
+    if (total <= 0) {
+      return 0;
+    }
+    let before: number = 0;
+    for (let i: number = 0; i < this.chapterIndex && i < this.parsed.chapters.length; i++) {
+      before += this.parsed.chapters[i].text.length;
+    }
+    const page: LayoutPage = this.pages[this.pageIndex];
+    const offset: number = page ? page.startOffset : 0;
+    return Math.max(0, Math.min(100, (before + offset) / total * 100));
+  }
+
+  /** 拖动进度条：按百分比定位到对应章节与页 */
+  seekTo(percent: number): void {
+    if (!this.parsed || this.parsed.chapters.length === 0) {
+      return;
+    }
+    const total: number = this.parsed.totalChars();
+    if (total <= 0) {
+      return;
+    }
+    const targetChars: number = total * (Math.max(0, Math.min(100, percent)) / 100);
+    let acc: number = 0;
+    let chapter: number = 0;
+    let inChapter: number = 0;
+    for (let i: number = 0; i < this.parsed.chapters.length; i++) {
+      const len: number = this.parsed.chapters[i].text.length;
+      if (acc + len > targetChars) {
+        chapter = i;
+        inChapter = targetChars - acc;
+        break;
+      }
+      acc += len;
+      chapter = i;
+    }
+    this.chapterIndex = chapter;
+    this.buildPages();
+    // 在目标章内按字符偏移找页
+    let idx: number = this.pages.findIndex((p: LayoutPage): boolean => p.endOffset >= inChapter);
+    if (idx < 0) {
+      idx = this.pages.length > 0 ? this.pages.length - 1 : 0;
+    }
+    this.pageIndex = idx;
+    this.checkBookmark();
   }
 
   /** 听书：朗读当前页 */
@@ -340,6 +399,9 @@ struct ReaderPage {
       if (this.showTypesetting) {
         this.TypesettingOverlay()
       }
+      if (this.brightnessPanel) {
+        this.BrightnessOverlay()
+      }
       if (this.showToc) {
         this.TocDrawer()
       }
@@ -410,6 +472,13 @@ struct ReaderPage {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
           .margin({ left: 12, right: 12 })
+        // 听书（移自底栏，底栏改为参考图的5图标布局）
+        Text('听')
+          .fontSize(15)
+          .fontColor(this.ttsPlaying ? UiStyle.ACCENT : this.settings.textColor())
+          .width(24)
+          .textAlign(TextAlign.Center)
+          .onClick((): void => { this.toggleTts(); })
         // 书签
         Image(this.isBookmarked ? $r('app.media.ohos_ic_public_favorite_sel') : $r('app.media.ohos_ic_public_favorite'))
           .width(24)
@@ -429,19 +498,73 @@ struct ReaderPage {
 
   @Builder
   BottomBar() {
-    Row() {
-      Button('目录')
-        .onClick((): void => { this.toggleToc(); })
-      Button('排版')
-        .onClick((): void => { this.showTypesetting = true; })
-      Button(this.ttsPlaying ? '暂停朗读' : '听书')
-        .onClick((): void => { this.toggleTts(); })
-      Button(this.isBookmarked ? '取消书签' : '加书签')
-        .onClick((): void => { this.toggleBookmark(); })
+    Column() {
+      // 进度条：上一页 / 滑条 / 下一页（参考阅读器底部进度控制）
+      Row() {
+        Text('<')
+          .fontSize(22)
+          .fontColor(this.settings.textColor())
+          .width(40)
+          .textAlign(TextAlign.Center)
+          .onClick((): void => { this.turnPage(-1); })
+        Slider({
+          value: this.progressValue,
+          min: 0,
+          max: 100,
+          step: 0.1,
+          style: SliderStyle.OutSet
+        })
+          .layoutWeight(1)
+          .selectedColor(UiStyle.ACCENT)
+          .trackColor('#D8D8D8')
+          .onChange((value: number, mode: SliderChangeMode): void => {
+            this.progressValue = value;
+            if (mode === SliderChangeMode.End) {
+              this.seekTo(value);
+            }
+          })
+        Text('>')
+          .fontSize(22)
+          .fontColor(this.settings.textColor())
+          .width(40)
+          .textAlign(TextAlign.Center)
+          .onClick((): void => { this.turnPage(1); })
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 6 })
+
+      // 5 图标工具栏：目录 / 书架 / 亮度 / 排版 / 设置
+      Row() {
+        Column() {
+          Image($r('app.media.ohos_ic_public_list')).width(24).height(24).fillColor(this.settings.textColor())
+          Text('目录').fontSize(11).fontColor(this.settings.textColor()).margin({ top: 4 })
+        }.onClick((): void => { this.toggleToc(); })
+
+        Column() {
+          Image($r('app.media.ohos_ic_public_book')).width(24).height(24).fillColor(this.settings.textColor())
+          Text('书架').fontSize(11).fontColor(this.settings.textColor()).margin({ top: 4 })
+        }.onClick((): void => { router.back(); })
+
+        Column() {
+          Image($r('app.media.ohos_ic_public_brightness')).width(24).height(24).fillColor(this.settings.textColor())
+          Text('亮度').fontSize(11).fontColor(this.settings.textColor()).margin({ top: 4 })
+        }.onClick((): void => { this.brightnessPanel = true; })
+
+        Column() {
+          Image($r('app.media.ohos_ic_public_font')).width(24).height(24).fillColor(this.settings.textColor())
+          Text('排版').fontSize(11).fontColor(this.settings.textColor()).margin({ top: 4 })
+        }.onClick((): void => { this.showTypesetting = true; })
+
+        Column() {
+          Image($r('app.media.ohos_ic_public_settings')).width(24).height(24).fillColor(this.settings.textColor())
+          Text('设置').fontSize(11).fontColor(this.settings.textColor()).margin({ top: 4 })
+        }.onClick((): void => { router.pushUrl({ url: 'pages/SettingsPage' }); })
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceEvenly)
+      .padding({ top: 8, bottom: 14 })
     }
     .width('100%')
-    .justifyContent(FlexAlign.SpaceEvenly)
-    .padding({ top: 12, bottom: 12 })
     .backgroundColor(this.settings.backgroundColor())
   }
 
@@ -465,6 +588,87 @@ struct ReaderPage {
     .onClick((): void => {
       this.showTypesetting = false;
     })
+  }
+
+  /** 亮度面板（参考阅读器：日间/夜间/自动 + 亮度滑块 + 跟随系统） */
+  @Builder
+  BrightnessOverlay() {
+    Column() {
+      Column() {
+        Row() {
+          Text('亮度设置').fontSize(18).fontWeight(FontWeight.Bold)
+          Blank()
+          Image($r('app.media.ohos_ic_public_close')).width(22).height(22)
+            .onClick((): void => { this.brightnessPanel = false; })
+        }.width('100%').padding({ left: 20, right: 20, top: 16, bottom: 12 })
+
+        Row() {
+          Button('日间')
+            .fontSize(14).layoutWeight(1)
+            .backgroundColor(this.settings.theme === ReaderTheme.LIGHT ? UiStyle.PRIMARY : '#E8E8E8')
+            .fontColor(this.settings.theme === ReaderTheme.LIGHT ? Color.White : '#333333')
+            .onClick((): void => { this.applyTheme(ReaderTheme.LIGHT); })
+          Button('夜间')
+            .fontSize(14).layoutWeight(1)
+            .backgroundColor(this.settings.theme === ReaderTheme.DARK ? UiStyle.PRIMARY : '#E8E8E8')
+            .fontColor(this.settings.theme === ReaderTheme.DARK ? Color.White : '#333333')
+            .margin({ left: 8 })
+            .onClick((): void => { this.applyTheme(ReaderTheme.DARK); })
+        }.width('100%').padding({ left: 20, right: 20, top: 8 })
+
+        Column() {
+          Row() {
+            Text('亮度').fontSize(15).width(60)
+            Blank()
+            Text(`${this.settings.brightness}%`).fontSize(13).fontColor(UiStyle.TEXT_SECONDARY)
+          }.width('100%')
+          Slider({ value: this.settings.brightness, min: 20, max: 100, step: 1 })
+            .width('100%')
+            .selectedColor(UiStyle.ACCENT)
+            .onChange((value: number): void => { this.changeBrightness(value); })
+        }.width('100%').padding({ left: 20, right: 20, top: 20, bottom: 24 })
+      }
+      .width('100%')
+      .backgroundColor(Color.White)
+      .borderRadius({ topLeft: 20, topRight: 20 })
+      .onClick((): void => {}) // 阻止冒泡到遮罩
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#99000000')
+    .justifyContent(FlexAlign.End)
+    .onClick((): void => { this.brightnessPanel = false; })
+  }
+
+  /** 应用主题（亮度面板内快捷切换） */
+  applyTheme(theme: ReaderTheme): void {
+    const copy: ReaderSettings = this.copySettings();
+    copy.theme = theme;
+    this.onSettingsChanged(copy);
+  }
+
+  /** 修改亮度并持久化 */
+  changeBrightness(value: number): void {
+    const copy: ReaderSettings = this.copySettings();
+    copy.brightness = value;
+    this.onSettingsChanged(copy);
+  }
+
+  /** 复制当前设置（逐字段，避免引用共享） */
+  copySettings(): ReaderSettings {
+    const c: ReaderSettings = ReaderSettings.default();
+    c.fontSize = this.settings.fontSize;
+    c.lineHeight = this.settings.lineHeight;
+    c.paragraphGap = this.settings.paragraphGap;
+    c.firstLineIndent = this.settings.firstLineIndent;
+    c.marginHorizontal = this.settings.marginHorizontal;
+    c.marginVertical = this.settings.marginVertical;
+    c.letterSpacing = this.settings.letterSpacing;
+    c.fontName = this.settings.fontName;
+    c.theme = this.settings.theme;
+    c.pageTurnMode = this.settings.pageTurnMode;
+    c.brightness = this.settings.brightness;
+    return c;
   }
 
   @Builder
