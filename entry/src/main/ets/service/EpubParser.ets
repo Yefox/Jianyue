@@ -1,8 +1,14 @@
 import { Chapter, ParsedBook } from '../model/ReadingContent';
 import { TxtParser } from './TxtParser';
+import fs from '@ohos.file.fs';
+import { zlib } from '@kit.BasicServicesKit';
+import hilog from '@ohos.hilog';
+
+const DOMAIN: number = 0x5A17;
+const TAG: string = 'EpubParser';
 
 /**
- * EPUB 解析器（P0 骨架）
+ * EPUB 解析器
  *
  * EPUB 本质是 ZIP 包，结构：
  *   mimetype
@@ -10,10 +16,9 @@ import { TxtParser } from './TxtParser';
  *   OEBPS/content.opf        -> manifest(spine) 列出章节文件顺序
  *   各 .xhtml/.html 章节文件
  *
- * 说明：HarmonyOS 标准库对 ZIP 单条目解压支持有限，
- * 本骨架展示完整解析流程与数据模型，实际 ZIP 目录遍历在 P1
- * 通过移植轻量 zip 库（如 jszip 的 ArkTS 适配）补全。
- * 当前实现：能解析"已解压到目录"的 EPUB（调试用），并保留接口。
+ * 解析流程：把用户选中的 .epub 复制到应用沙箱缓存目录并改后缀为 .zip，
+ * 用系统 zlib.decompressFile 解压，再从解压目录读 container.xml / OPF / 章节。
+ * 系统解压 API 要求 inFile/outFile 均为沙箱路径、inFile 后缀为 .zip、outFile 目录须预先存在。
  */
 
 /** 从 container.xml 找 OPF 路径 */
@@ -96,24 +101,24 @@ function xhtmlToText(xhtml: string): XhtmlResult {
 export class EpubParser {
 
   /**
-   * 解析 EPUB 文件
-   * 当前骨架：从同名的解压目录读取章节（P1 接入完整 ZIP 解析）
-   * @param uri EPUB 文件 URI
+   * 解析 EPUB 文件：解压到沙箱缓存目录后读取章节
+   * @param uri 用户选中的 EPUB 文件 URI（或 rawfile: 前缀）
    * @param fallbackTitle 文件名兜底书名
    */
   static async parse(uri: string, fallbackTitle: string): Promise<ParsedBook> {
     const result = new ParsedBook();
     result.title = fallbackTitle;
 
+    let extractDir: string = '';
     try {
-      // 定位解压目录：与 epub 同级的同名文件夹
-      const parentDir: string = uri.substring(0, uri.lastIndexOf('/'));
-      const fileName: string = uri.substring(uri.lastIndexOf('/') + 1).replace(/\.epub$/i, '');
-      const extractDir: string = `${parentDir}/${fileName}`;
+      extractDir = await EpubParser.unpack(uri);
+      if (extractDir.length === 0) {
+        throw new Error('unpack failed');
+      }
 
       const containerPath: string = `${extractDir}/META-INF/container.xml`;
       const containerXml: string = await TxtParser.readText(containerPath);
-      const opfPath: string = extractOpfPath(containerXml);
+      const opfPath: string = decodeURIComponent(extractOpfPath(containerXml));
       const opfXml: string = await TxtParser.readText(`${extractDir}/${opfPath}`);
       const opf: OpfInfo = parseOpf(opfXml);
 
@@ -125,13 +130,21 @@ export class EpubParser {
       // OPF 所在目录作为章节根
       const opfDir: string = opfPath.substring(0, opfPath.lastIndexOf('/'));
       let index: number = 0;
-      for (const href of opf.chapterHrefs) {
+      for (const rawHref of opf.chapterHrefs) {
+        // href 可能带 URL 编码（%20 等）或 #锚点，先清洗
+        const href: string = EpubParser.cleanHref(rawHref);
+        if (href.length === 0 || href.startsWith('http')) {
+          continue;
+        }
         const fullPath: string = opfDir.length > 0
           ? `${extractDir}/${opfDir}/${href}`
           : `${extractDir}/${href}`;
         try {
           const xhtml: string = await TxtParser.readText(fullPath);
           const parsed = xhtmlToText(xhtml);
+          if (parsed.text.length === 0) {
+            continue;
+          }
           const title: string = parsed.title.length > 0 ? parsed.title : `第 ${index + 1} 节`;
           result.chapters.push(new Chapter(index, title, parsed.text));
           index++;
@@ -140,11 +153,78 @@ export class EpubParser {
         }
       }
     } catch (err) {
-      // 解析失败：返回仅含书名的空书，调用方提示用户
-      result.chapters.push(new Chapter(0, '正文', '（EPUB 解析失败，请在 P1 接入完整 ZIP 解析）'));
+      hilog.error(DOMAIN, TAG, 'parse failed: %{public}s', JSON.stringify(err));
+      result.chapters.push(new Chapter(0, '正文', '（EPUB 解析失败：文件损坏或格式不支持）'));
     }
 
     return result;
+  }
+
+  /**
+   * 把 EPUB 解压到沙箱缓存目录，返回解压根目录。
+   * 同一文件用 uri 的简单哈希做目录名，重复打开可复用已有解压结果。
+   */
+  private static async unpack(uri: string): Promise<string> {
+    if (!TxtParser.appContext) {
+      hilog.error(DOMAIN, TAG, 'unpack failed: no app context');
+      return '';
+    }
+    const cacheRoot: string = TxtParser.appContext.cacheDir;
+    const key: string = EpubParser.hashUri(uri);
+    const outDir: string = `${cacheRoot}/epub_${key}`;
+    const zipPath: string = `${cacheRoot}/epub_${key}.zip`;
+
+    try {
+      // 已解压过则直接复用（同一本书 uri 不变、内容不变）
+      if (fs.accessSync(outDir)) {
+        return outDir;
+      }
+      // 1) 复制 epub 到沙箱并改成 .zip 后缀（decompressFile 要求 .zip + 沙箱路径）
+      await fs.copyFile(uri, zipPath);
+      // 2) 建解压目标目录（必须先存在）
+      fs.mkdirSync(outDir, true);
+      // 3) 系统解压
+      await zlib.decompressFile(zipPath, outDir);
+      // 4) 删除临时 zip，只留解压目录供复用
+      try {
+        fs.unlinkSync(zipPath);
+      } catch (err) {
+        // 临时文件清理失败不影响解析
+      }
+      return outDir;
+    } catch (err) {
+      hilog.error(DOMAIN, TAG, 'unpack exception: %{public}s', JSON.stringify(err));
+      // 清理可能残留的半成品，下次重试
+      try {
+        fs.unlinkSync(zipPath);
+      } catch (e) {
+        // ignore
+      }
+      return '';
+    }
+  }
+
+  /** uri -> 简单稳定哈希（djb2），用作解压目录名，避免中文/特殊字符路径 */
+  private static hashUri(uri: string): string {
+    let hash: number = 5381;
+    for (let i: number = 0; i < uri.length; i++) {
+      hash = ((hash << 5) + hash + uri.charCodeAt(i)) & 0x7fffffff;
+    }
+    return hash.toString(36);
+  }
+
+  /** 清洗章节 href：去 #锚点、解 URL 编码、去前导斜杠 */
+  private static cleanHref(href: string): string {
+    let h: string = href.split('#')[0].trim();
+    try {
+      h = decodeURIComponent(h);
+    } catch (err) {
+      // 非法编码保持原样
+    }
+    while (h.startsWith('/')) {
+      h = h.substring(1);
+    }
+    return h;
   }
 
   /** 暴露工具方法供测试使用 */
