@@ -19,7 +19,7 @@ export struct SettingsPage {
       List() {
         ListItem() {
           this.SettingItem('WebDAV 备份', '上传备份 / 下载恢复', (): void => {
-            router.pushUrl({ url: 'ets/pages/WebDavPage' });
+            router.pushUrl({ url: 'pages/WebDavPage' });
           })
         }
         ListItem() {

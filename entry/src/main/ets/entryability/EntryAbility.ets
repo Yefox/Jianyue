@@ -21,7 +21,7 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     hilog.info(DOMAIN, TAG, 'onWindowStageCreate');
-    windowStage.loadContent('ets/pages/ShelfPage', (err) => {
+    windowStage.loadContent('pages/ShelfPage', (err) => {
       if (err.code) {
         hilog.error(DOMAIN, TAG, 'loadContent failed: %{public}d', err.code);
         return;

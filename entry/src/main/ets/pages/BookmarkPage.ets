@@ -32,7 +32,7 @@ export struct BookmarkPage {
   /** 跳转原文：打开阅读页（阅读页会按书签 offset 定位由 ReaderPage 处理） */
   openBookmark(bm: Bookmark): void {
     router.pushUrl({
-      url: 'ets/pages/ReaderPage',
+      url: 'pages/ReaderPage',
       params: {
         bookId: bm.bookId,
         targetChapter: bm.chapterIndex,

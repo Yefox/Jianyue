@@ -92,7 +92,7 @@ struct ImportPage {
           Image($r('sys.media.ohos_ic_public_arrow_right')).width(18).height(18)
         }
         .width('100%').padding(16)
-        .onClick((): void => { router.pushUrl({ url: 'ets/pages/WebDavPage' }); })
+        .onClick((): void => { router.pushUrl({ url: 'pages/WebDavPage' }); })
       }
       .width('100%').backgroundColor(UiStyle.CARD_BG)
       .borderRadius(UiStyle.RADIUS)

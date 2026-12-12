@@ -77,7 +77,7 @@ struct ShelfPage {
     book.lastReadAt = Date.now();
     ReaderPreferences.saveBooks(this.books);
     router.pushUrl({
-      url: 'ets/pages/ReaderPage',
+      url: 'pages/ReaderPage',
       params: { bookId: book.id }
     });
   }
