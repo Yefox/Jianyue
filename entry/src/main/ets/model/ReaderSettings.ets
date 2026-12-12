@@ -27,7 +27,7 @@ export class ReaderSettings {
   /** 水平页边距（px） */
   marginHorizontal: number = 24;
   /** 垂直页边距（px） */
-  marginVertical: number = 32;
+  marginVertical: number = 20;
   /** 字间距（px） */
   letterSpacing: number = 0;
   /** 字体名（'default' 或用户导入字体名） */
@@ -99,7 +99,10 @@ export class ReaderSettings {
       if (typeof raw.paragraphGap === 'number') { result.paragraphGap = raw.paragraphGap; }
       if (typeof raw.firstLineIndent === 'number') { result.firstLineIndent = raw.firstLineIndent; }
       if (typeof raw.marginHorizontal === 'number') { result.marginHorizontal = raw.marginHorizontal; }
-      if (typeof raw.marginVertical === 'number') { result.marginVertical = raw.marginVertical; }
+      // 垂直边距上限收紧到 20，避免旧存档的大边距继续生效
+      if (typeof raw.marginVertical === 'number') {
+        result.marginVertical = Math.min(raw.marginVertical, 20);
+      }
       if (typeof raw.letterSpacing === 'number') { result.letterSpacing = raw.letterSpacing; }
       if (typeof raw.brightness === 'number') { result.brightness = raw.brightness; }
       if (typeof raw.fontName === 'string') { result.fontName = raw.fontName; }

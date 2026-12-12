@@ -53,8 +53,9 @@ export class LayoutEngine {
   private static wrapLines(text: string, settings: ReaderSettings, viewportWidth: number): string[] {
     const usableWidth: number = viewportWidth - 2 * settings.marginHorizontal;
     const charWidth: number = settings.fontSize + settings.letterSpacing;
-    // 预留半字余量：估算宽度略小于真实可见宽度，防止 ArkUI Text 二次自动折行
-    const maxChars: number = Math.max(8, Math.floor(usableWidth / charWidth) - 0.5);
+    // 向下取整即可：标点全角识别修好后无需额外半字余量，
+    // 否则行末会系统性多空约半字，造成左右边距视觉不一致。
+    const maxChars: number = Math.max(8, Math.floor(usableWidth / charWidth));
     const indentSpaces: string = '　　'; // 两个全角空格 = 首行缩进
 
     const result: string[] = [];
