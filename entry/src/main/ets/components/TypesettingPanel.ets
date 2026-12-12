@@ -61,15 +61,12 @@ export struct TypesettingPanel {
               })
           }.width('100%').padding({ top: 10, bottom: 6 })
 
-          // 预设主题卡片（参考阅读器：默认/复古/专注/轻松/护眼/夜间）
+          // 预设主题卡片（三套：默认/护眼/夜间）
           Column() {
             Text('主题预设').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
             Row() {
               this.PresetCard('默认', ReaderTheme.LIGHT)
-              this.PresetCard('复古', ReaderTheme.SEPIA)
-              this.PresetCard('专注', ReaderTheme.GRAY)
-              this.PresetCard('轻松', ReaderTheme.GREEN)
-              this.PresetCard('护眼', ReaderTheme.BLUE)
+              this.PresetCard('护眼', ReaderTheme.SEPIA)
               this.PresetCard('夜间', ReaderTheme.DARK)
             }
             .width('100%')
@@ -77,19 +74,16 @@ export struct TypesettingPanel {
             .margin({ top: 10 })
           }.width('100%').padding({ top: 10, bottom: 6 })
 
-          // 主题色圆点（快速切换背景色）
+          // 主题色圆点（三套主题快速切换）
           Column() {
             Text('主题色').fontSize(14).fontColor(UiStyle.TEXT_SECONDARY).width('100%')
             Row() {
               this.ColorDot(ReaderTheme.LIGHT)
-              this.ColorDot(ReaderTheme.GRAY)
               this.ColorDot(ReaderTheme.SEPIA)
-              this.ColorDot(ReaderTheme.GREEN)
-              this.ColorDot(ReaderTheme.BLUE)
               this.ColorDot(ReaderTheme.DARK)
             }
             .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
+            .justifyContent(FlexAlign.SpaceEvenly)
             .margin({ top: 12 })
           }.width('100%').padding({ top: 10, bottom: 6 })
 
@@ -218,7 +212,7 @@ export struct TypesettingPanel {
         .fontColor(this.settings.theme === theme ? UiStyle.PRIMARY : UiStyle.TEXT_SECONDARY)
         .margin({ top: 6 })
     }
-    .width('15%')
+    .width('30%')
     .onClick((): void => { this.update((s: ReaderSettings): void => { s.theme = theme; }); })
   }
 

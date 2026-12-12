@@ -2,12 +2,9 @@
  * 排版设置模型（差异化重点：精细排版）
  */
 export enum ReaderTheme {
-  LIGHT = 'light',
-  GRAY = 'gray',
-  SEPIA = 'sepia',
-  GREEN = 'green',
-  BLUE = 'blue',
-  DARK = 'dark'
+  LIGHT = 'light',   // 默认
+  SEPIA = 'sepia',   // 护眼
+  DARK = 'dark'      // 夜间
 }
 
 export enum PageTurnMode {
@@ -39,17 +36,11 @@ export class ReaderSettings {
   /** 亮度百分比（1~100，100 为系统亮度） */
   brightness: number = 100;
 
-  /** 背景色（按主题返回，参考阅读器多套配色） */
+  /** 背景色（三套主题：默认/护眼/夜间） */
   backgroundColor(): string {
     switch (this.theme) {
-      case ReaderTheme.GRAY:
-        return '#E8EAED';
       case ReaderTheme.SEPIA:
         return '#F5EADB';
-      case ReaderTheme.GREEN:
-        return '#E3EDE0';
-      case ReaderTheme.BLUE:
-        return '#DBE7F0';
       case ReaderTheme.DARK:
         return '#1C1C1E';
       case ReaderTheme.LIGHT:
@@ -58,19 +49,13 @@ export class ReaderSettings {
     }
   }
 
-  /** 正文色（按主题返回） */
+  /** 正文色（三套主题：默认/护眼/夜间） */
   textColor(): string {
     switch (this.theme) {
       case ReaderTheme.DARK:
         return '#D8D8D8';
       case ReaderTheme.SEPIA:
         return '#4A3B2A';
-      case ReaderTheme.BLUE:
-        return '#1E3242';
-      case ReaderTheme.GREEN:
-        return '#27382A';
-      case ReaderTheme.GRAY:
-        return '#2A2A2A';
       case ReaderTheme.LIGHT:
       default:
         return '#222222';
@@ -103,9 +88,8 @@ export class ReaderSettings {
       if (typeof raw.letterSpacing === 'number') { result.letterSpacing = raw.letterSpacing; }
       if (typeof raw.brightness === 'number') { result.brightness = raw.brightness; }
       if (typeof raw.fontName === 'string') { result.fontName = raw.fontName; }
-      if (raw.theme === ReaderTheme.LIGHT || raw.theme === ReaderTheme.GRAY ||
-          raw.theme === ReaderTheme.SEPIA || raw.theme === ReaderTheme.GREEN ||
-          raw.theme === ReaderTheme.BLUE || raw.theme === ReaderTheme.DARK) {
+      if (raw.theme === ReaderTheme.LIGHT || raw.theme === ReaderTheme.SEPIA ||
+          raw.theme === ReaderTheme.DARK) {
         result.theme = raw.theme;
       }
       if (raw.pageTurnMode === PageTurnMode.HORIZONTAL || raw.pageTurnMode === PageTurnMode.VERTICAL) {
