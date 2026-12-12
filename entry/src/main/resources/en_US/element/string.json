@@ -1,0 +1,16 @@
+{
+  "string": [
+    { "name": "app_name", "value": "JianYue" },
+    { "name": "module_desc", "value": "JianYue Module" },
+    { "name": "entry_ability_desc", "value": "JianYue Entry" },
+    { "name": "tts_extension_desc", "value": "TTS background playback" },
+    { "name": "perm_internet_reason", "value": "For WebDAV backup upload and download" },
+    { "name": "perm_bg_reason", "value": "For background TTS playback" },
+    { "name": "tab_shelf", "value": "Shelf" },
+    { "name": "tab_bookmark", "value": "Bookmarks" },
+    { "name": "tab_settings", "value": "Settings" },
+    { "name": "empty_shelf", "value": "Tap + to add your first book" },
+    { "name": "import_book", "value": "Import" },
+    { "name": "webdav_backup", "value": "WebDAV Backup" }
+  ]
+}

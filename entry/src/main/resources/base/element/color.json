@@ -1,0 +1,10 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#FFFFFFFF" },
+    { "name": "theme_primary", "value": "#1F4E79" },
+    { "name": "theme_accent", "value": "#2E6DA4" },
+    { "name": "bg_light", "value": "#FAF8F3" },
+    { "name": "bg_sepia", "value": "#F5EADB" },
+    { "name": "bg_dark", "value": "#1C1C1E" }
+  ]
+}

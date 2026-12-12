@@ -1,0 +1,8 @@
+# 混淆规则（release 构建）
+-enable-property-obfuscation
+-enable-toplevel-obfuscation
+-enable-filename-obfuscation
+
+# 保留 Ability 与页面入口类名（被反射/配置引用）
+-keep-property-name
+-keep-global-name

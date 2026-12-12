@@ -1,0 +1,10 @@
+{
+  "src": [
+    "ets/pages/ShelfPage",
+    "ets/pages/ReaderPage",
+    "ets/pages/BookmarkPage",
+    "ets/pages/SettingsPage",
+    "ets/pages/WebDavPage",
+    "ets/pages/ImportPage"
+  ]
+}
