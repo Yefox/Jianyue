@@ -19,9 +19,15 @@ struct ShelfPage {
     this.loadBooks();
   }
 
-  /** 从本地偏好加载书架 */
+  /** 从本地偏好加载书架；首次启动（书架为空）注入内置示例书 */
   async loadBooks(): Promise<void> {
     const list: Book[] = await ReaderPreferences.getBooks();
+    if (list.length === 0) {
+      // 内置示例书《天之下》：让用户打开 App 即可看到效果，可自行删除
+      const sample = Book.fromUri('rawfile:sample_tianxia.txt', '天之下（示例）', BookFormat.TXT, 3975357);
+      list.push(sample);
+      await ReaderPreferences.saveBooks(list);
+    }
     // 置顶优先，其次按最近阅读
     list.sort((a: Book, b: Book): number => {
       if (a.pinned !== b.pinned) {
