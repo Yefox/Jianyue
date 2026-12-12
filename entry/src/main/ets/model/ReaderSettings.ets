@@ -2,9 +2,12 @@
  * 排版设置模型（差异化重点：精细排版）
  */
 export enum ReaderTheme {
-  LIGHT = 'light',   // 默认
-  SEPIA = 'sepia',   // 护眼
-  DARK = 'dark'      // 夜间
+  LIGHT = 'light',   // 米白纸感（默认，#F6F1E7）
+  SEPIA = 'sepia',   // 暖黄羊皮（#EFE4CC）
+  GRAY = 'gray',     // 浅灰雾面（#EAECEF）
+  GREEN = 'green',   // 淡绿护眼（#E3EDCD）
+  OLED = 'oled',     // OLED 夜间（#121212）
+  DARK = 'dark'      // 暗灰夜间（#1E2022）
 }
 
 export enum PageTurnMode {
@@ -36,29 +39,41 @@ export class ReaderSettings {
   /** 亮度百分比（1~100，100 为系统亮度） */
   brightness: number = 100;
 
-  /** 背景色（三套主题：默认/护眼/夜间） */
+  /** 背景色（六套主题） */
   backgroundColor(): string {
     switch (this.theme) {
       case ReaderTheme.SEPIA:
-        return '#F5EADB';
+        return '#EFE4CC'; // 暖黄羊皮
+      case ReaderTheme.GRAY:
+        return '#EAECEF'; // 浅灰雾面
+      case ReaderTheme.GREEN:
+        return '#E3EDCD'; // 淡绿护眼
+      case ReaderTheme.OLED:
+        return '#121212'; // OLED 夜间
       case ReaderTheme.DARK:
-        return '#1C1C1E';
+        return '#1E2022'; // 暗灰夜间
       case ReaderTheme.LIGHT:
       default:
-        return '#FAF8F3';
+        return '#F6F1E7'; // 米白纸感
     }
   }
 
-  /** 正文色（三套主题：默认/护眼/夜间） */
+  /** 正文色（六套主题） */
   textColor(): string {
     switch (this.theme) {
-      case ReaderTheme.DARK:
-        return '#D8D8D8';
       case ReaderTheme.SEPIA:
-        return '#4A3B2A';
+        return '#3A3126'; // 暖黄羊皮
+      case ReaderTheme.GRAY:
+        return '#26292E'; // 浅灰雾面
+      case ReaderTheme.GREEN:
+        return '#263326'; // 淡绿护眼
+      case ReaderTheme.OLED:
+        return '#A6A6A6'; // OLED 夜间
+      case ReaderTheme.DARK:
+        return '#B0B5BA'; // 暗灰夜间
       case ReaderTheme.LIGHT:
       default:
-        return '#222222';
+        return '#2B2B2B'; // 米白纸感
     }
   }
 
@@ -89,7 +104,8 @@ export class ReaderSettings {
       if (typeof raw.brightness === 'number') { result.brightness = raw.brightness; }
       if (typeof raw.fontName === 'string') { result.fontName = raw.fontName; }
       if (raw.theme === ReaderTheme.LIGHT || raw.theme === ReaderTheme.SEPIA ||
-          raw.theme === ReaderTheme.DARK) {
+          raw.theme === ReaderTheme.GRAY || raw.theme === ReaderTheme.GREEN ||
+          raw.theme === ReaderTheme.OLED || raw.theme === ReaderTheme.DARK) {
         result.theme = raw.theme;
       }
       if (raw.pageTurnMode === PageTurnMode.HORIZONTAL || raw.pageTurnMode === PageTurnMode.VERTICAL) {
