@@ -26,6 +26,28 @@ export class WebDavConfig {
     const base: string = this.remoteDir.endsWith('/') ? this.remoteDir : this.remoteDir + '/';
     return base + WebDavConfig.backupFileName();
   }
+
+  /**
+   * 从持久化 JSON 恢复为真正的类实例。
+   * JSON.parse() 得到的纯数据对象不含 isConfigured()/backupPath() 原型方法，
+   * 必须逐字段拷回新实例，否则 WebDAV 页面调用方法时会崩溃。
+   */
+  static fromJson(json: string): WebDavConfig {
+    const result: WebDavConfig = new WebDavConfig();
+    if (json.length === 0) {
+      return result;
+    }
+    try {
+      const raw: WebDavConfig = JSON.parse(json) as WebDavConfig;
+      if (typeof raw.serverUrl === 'string') { result.serverUrl = raw.serverUrl; }
+      if (typeof raw.username === 'string') { result.username = raw.username; }
+      if (typeof raw.password === 'string') { result.password = raw.password; }
+      if (typeof raw.remoteDir === 'string') { result.remoteDir = raw.remoteDir; }
+    } catch (err) {
+      // 数据损坏时保留默认值
+    }
+    return result;
+  }
 }
 
 /** 备份内容（上传的 JSON 结构） */

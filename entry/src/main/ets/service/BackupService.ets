@@ -40,7 +40,7 @@ export class BackupService {
     try {
       const books: Book[] = JSON.parse(payload.books) as Book[];
       const bookmarks: Bookmark[] = JSON.parse(payload.bookmarks) as Bookmark[];
-      const settings: ReaderSettings = JSON.parse(payload.settings) as ReaderSettings;
+      const settings: ReaderSettings = ReaderSettings.fromJson(payload.settings);
       await ReaderPreferences.saveBooks(books);
       await ReaderPreferences.saveBookmarks(bookmarks);
       await ReaderPreferences.saveSettings(settings);

@@ -65,4 +65,38 @@ export class ReaderSettings {
   static default(): ReaderSettings {
     return new ReaderSettings();
   }
+
+  /**
+   * 从持久化 JSON 恢复为真正的类实例。
+   * 注意：JSON.parse() 只会得到纯数据对象，不含原型链上的 backgroundColor()/textColor()，
+   * 直接把它当作 ReaderSettings 使用会在 build() 渲染时抛 "undefined is not callable"。
+   * 这里逐字段拷贝回一个新实例，确保方法可用，并对损坏数据做兜底。
+   */
+  static fromJson(json: string): ReaderSettings {
+    const result: ReaderSettings = new ReaderSettings();
+    if (json.length === 0) {
+      return result;
+    }
+    try {
+      const raw: ReaderSettings = JSON.parse(json) as ReaderSettings;
+      if (typeof raw.fontSize === 'number') { result.fontSize = raw.fontSize; }
+      if (typeof raw.lineHeight === 'number') { result.lineHeight = raw.lineHeight; }
+      if (typeof raw.paragraphGap === 'number') { result.paragraphGap = raw.paragraphGap; }
+      if (typeof raw.firstLineIndent === 'number') { result.firstLineIndent = raw.firstLineIndent; }
+      if (typeof raw.marginHorizontal === 'number') { result.marginHorizontal = raw.marginHorizontal; }
+      if (typeof raw.marginVertical === 'number') { result.marginVertical = raw.marginVertical; }
+      if (typeof raw.letterSpacing === 'number') { result.letterSpacing = raw.letterSpacing; }
+      if (typeof raw.brightness === 'number') { result.brightness = raw.brightness; }
+      if (typeof raw.fontName === 'string') { result.fontName = raw.fontName; }
+      if (raw.theme === ReaderTheme.LIGHT || raw.theme === ReaderTheme.SEPIA || raw.theme === ReaderTheme.DARK) {
+        result.theme = raw.theme;
+      }
+      if (raw.pageTurnMode === PageTurnMode.HORIZONTAL || raw.pageTurnMode === PageTurnMode.VERTICAL) {
+        result.pageTurnMode = raw.pageTurnMode;
+      }
+    } catch (err) {
+      // 数据损坏时保留默认值，不允许异常冒泡
+    }
+    return result;
+  }
 }

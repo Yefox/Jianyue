@@ -85,7 +85,8 @@ export class ReaderPreferences {
       const pref: dataPreferences.Preferences = await ReaderPreferences.store();
       const json: string = pref.getSync(KEY_SETTINGS, '') as string;
       if (json.length > 0) {
-        return JSON.parse(json) as ReaderSettings;
+        // 不能用 JSON.parse 直接断言：纯数据对象会丢失 backgroundColor()/textColor() 原型方法
+        return ReaderSettings.fromJson(json);
       }
     } catch (err) {
       hilog.error(DOMAIN, TAG, 'getSettings failed, use default');
@@ -105,7 +106,8 @@ export class ReaderPreferences {
       const pref: dataPreferences.Preferences = await ReaderPreferences.store();
       const json: string = pref.getSync(KEY_WEBDAV, '') as string;
       if (json.length > 0) {
-        return JSON.parse(json) as WebDavConfig;
+        // 同上：纯数据对象会丢失 isConfigured()/backupPath() 原型方法
+        return WebDavConfig.fromJson(json);
       }
     } catch (err) {
       hilog.error(DOMAIN, TAG, 'getWebDavConfig failed');
