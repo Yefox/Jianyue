@@ -6,7 +6,7 @@ export enum ReaderTheme {
   SEPIA = 'sepia',   // 暖黄羊皮（#EFE4CC）
   GRAY = 'gray',     // 浅灰雾面（#EAECEF）
   GREEN = 'green',   // 淡绿护眼（#E3EDCD）
-  OLED = 'oled',     // OLED 夜间（#121212）
+  OLED = 'oled',     // 淡蓝护眼（#E4EEF6）
   DARK = 'dark'      // 暗灰夜间（#1E2022）
 }
 
@@ -49,7 +49,7 @@ export class ReaderSettings {
       case ReaderTheme.GREEN:
         return '#E3EDCD'; // 淡绿护眼
       case ReaderTheme.OLED:
-        return '#121212'; // OLED 夜间
+        return '#E4EEF6'; // 淡蓝护眼
       case ReaderTheme.DARK:
         return '#1E2022'; // 暗灰夜间
       case ReaderTheme.LIGHT:
@@ -68,7 +68,7 @@ export class ReaderSettings {
       case ReaderTheme.GREEN:
         return '#263326'; // 淡绿护眼
       case ReaderTheme.OLED:
-        return '#A6A6A6'; // OLED 夜间
+        return '#25313B'; // 淡蓝护眼
       case ReaderTheme.DARK:
         return '#B0B5BA'; // 暗灰夜间
       case ReaderTheme.LIGHT:
