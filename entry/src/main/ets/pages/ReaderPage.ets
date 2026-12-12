@@ -68,7 +68,8 @@ struct ReaderPage {
       const context = getContext(this) as common.UIAbilityContext;
       const win = await window.getLastWindow(context);
       const props = await win.getWindowProperties();
-      this.viewport = { width: props.windowRect.width, height: props.windowRect.height };
+      // windowRect 是物理像素 px，而排版设置(fontSize/margin)用 vp，必须换算，否则高分屏一页算出行数过多导致溢出
+      this.viewport = { width: px2vp(props.windowRect.width), height: px2vp(props.windowRect.height) };
     } catch (err) {
       this.viewport = { width: 360, height: 720 };
     }
@@ -239,45 +240,51 @@ struct ReaderPage {
 
   build() {
     Stack() {
-      // 正文区
+      // 主体纵向布局：顶部工具栏 / 正文 / 底部工具栏，三者互不重叠遮挡
       Column() {
-        if (this.parsed && this.parsed.chapters.length > 0) {
-          this.ContentArea()
-        } else {
-          Text('正在解析…')
-            .fontSize(16)
-            .fontColor(UiStyle.TEXT_SECONDARY)
+        // 顶部工具栏（固定在顶部）
+        if (this.showToolbar) {
+          this.TopToolbar()
+        }
+
+        // 正文区（占满剩余空间）
+        Column() {
+          if (this.parsed && this.parsed.chapters.length > 0) {
+            this.ContentArea()
+          } else {
+            Text('正在解析…')
+              .fontSize(16)
+              .fontColor(UiStyle.TEXT_SECONDARY)
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .onClick((): void => {
+          // 点击正文区唤出/隐藏工具栏
+          this.showToolbar = !this.showToolbar;
+          if (!this.showToolbar) {
+            this.showTypesetting = false;
+          }
+        })
+        .gesture(
+          PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
+            .onActionEnd((event: GestureEvent): void => {
+              if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
+                this.turnPage(event.offsetX < 0 ? 1 : -1);
+              }
+            })
+        )
+
+        // 底部翻页/工具条（固定在底部，不遮挡正文）
+        if (this.showToolbar) {
+          this.BottomBar()
         }
       }
       .width('100%')
       .height('100%')
       .backgroundColor(this.settings.backgroundColor())
-      .onClick((): void => {
-        // 点击屏幕中部唤出/隐藏工具栏
-        this.showToolbar = !this.showToolbar;
-        if (!this.showToolbar) {
-          this.showTypesetting = false;
-        }
-      })
-      .gesture(
-        PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
-          .onActionEnd((event: GestureEvent): void => {
-            if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
-              this.turnPage(event.offsetX < 0 ? 1 : -1);
-            }
-          })
-      )
 
-      // 顶部工具栏
-      if (this.showToolbar) {
-        this.TopToolbar()
-      }
-
-      // 底部翻页/工具条
-      if (this.showToolbar) {
-        this.BottomBar()
-      }
-
+      // 以下为悬浮覆盖层，叠在最上层
       // 排版面板（底部弹出）
       if (this.showTypesetting) {
         this.TypesettingOverlay()

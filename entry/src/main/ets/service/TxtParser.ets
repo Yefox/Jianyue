@@ -100,12 +100,24 @@ export class TxtParser {
       if (trimmed.length === 0) {
         continue;
       }
-      // 取第一行作为章节标题
+      // 取第一行作为章节标题；若首行较短（<=40字）视为标题行，从正文中剔除避免重复显示
       const firstLineEnd: number = trimmed.indexOf('\n');
-      const chapterTitle: string = firstLineEnd > 0
-        ? trimmed.substring(0, firstLineEnd).trim()
-        : `第 ${index + 1} 章`;
-      result.chapters.push(new Chapter(index, chapterTitle, trimmed));
+      let chapterTitle: string;
+      let chapterText: string;
+      if (firstLineEnd > 0) {
+        const firstLine: string = trimmed.substring(0, firstLineEnd).trim();
+        if (firstLine.length <= 40) {
+          chapterTitle = firstLine;
+          chapterText = trimmed.substring(firstLineEnd + 1).trim();
+        } else {
+          chapterTitle = `第 ${index + 1} 章`;
+          chapterText = trimmed;
+        }
+      } else {
+        chapterTitle = `第 ${index + 1} 章`;
+        chapterText = trimmed;
+      }
+      result.chapters.push(new Chapter(index, chapterTitle, chapterText));
       index++;
     }
 
