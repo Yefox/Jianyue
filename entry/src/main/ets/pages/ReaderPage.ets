@@ -340,7 +340,7 @@ struct ReaderPage {
   TopToolbar() {
     Column() {
       Row() {
-        Image($r('sys.media.ohos_ic_public_back'))
+        Image($r('app.media.ohos_ic_public_back'))
           .width(24)
           .height(24)
           .fillColor(this.settings.textColor())
@@ -356,7 +356,7 @@ struct ReaderPage {
           .layoutWeight(1)
           .margin({ left: 12, right: 12 })
         // 书签
-        Image(this.isBookmarked ? $r('sys.media.ohos_ic_public_favorite_sel') : $r('sys.media.ohos_ic_public_favorite'))
+        Image(this.isBookmarked ? $r('app.media.ohos_ic_public_favorite_sel') : $r('app.media.ohos_ic_public_favorite'))
           .width(24)
           .height(24)
           .fillColor(this.isBookmarked ? UiStyle.ACCENT : this.settings.textColor())
@@ -422,7 +422,7 @@ struct ReaderPage {
             .fontWeight(FontWeight.Bold)
             .fontColor(this.settings.textColor())
           Blank()
-          Image($r('sys.media.ohos_ic_public_close'))
+          Image($r('app.media.ohos_ic_public_close'))
             .width(20)
             .height(20)
             .fillColor(this.settings.textColor())

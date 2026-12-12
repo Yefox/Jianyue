@@ -83,7 +83,7 @@ struct WebDavPage {
     Column() {
       // 标题栏
       Row() {
-        Image($r('sys.media.ohos_ic_public_back'))
+        Image($r('app.media.ohos_ic_public_back'))
           .width(24).height(24)
           .fillColor(UiStyle.PRIMARY)
           .onClick((): void => { router.back(); })

@@ -37,7 +37,7 @@ export struct TypesettingPanel {
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
         Blank()
-        Image($r('sys.media.ohos_ic_public_close'))
+        Image($r('app.media.ohos_ic_public_close'))
           .width(22)
           .height(22)
           .onClick((): void => { this.onClose(); })

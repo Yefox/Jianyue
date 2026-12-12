@@ -63,7 +63,12 @@ function parseOpf(opfXml: string): OpfInfo {
 }
 
 /** 去除 XHTML 标签，提取纯文本与标题 */
-function xhtmlToText(xhtml: string): { title: string; text: string } {
+interface XhtmlResult {
+  title: string;
+  text: string;
+}
+
+function xhtmlToText(xhtml: string): XhtmlResult {
   // 移除 script/style
   let cleaned: string = xhtml.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '');
   // 提取 <h1..h3> 标题
@@ -84,7 +89,8 @@ function xhtmlToText(xhtml: string): { title: string; text: string } {
     .replace(/&#(\d+);/g, (_all: string, code: string): string => String.fromCharCode(parseInt(code, 10)));
   // 归一化空白
   cleaned = cleaned.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-  return { title: title, text: cleaned };
+  const result: XhtmlResult = { title: title, text: cleaned };
+  return result;
 }
 
 export class EpubParser {

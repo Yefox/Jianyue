@@ -114,7 +114,7 @@ export class WebDavService {
     const request = http.createHttp();
     try {
       const response: http.HttpResponse = await request.request(url, {
-        method: http.RequestMethod.PROPFIND,
+        method: 'PROPFIND',
         header: {
           'Authorization': WebDavService.authHeader(config),
           'Depth': '0'

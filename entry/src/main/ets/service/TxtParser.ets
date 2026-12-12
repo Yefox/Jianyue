@@ -30,7 +30,7 @@ export class TxtParser {
       const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
       fs.readSync(file.fd, buffer);
       const decoder = new util.TextDecoder(UTF8);
-      return decoder.decode(buffer);
+      return decoder.decode(new Uint8Array(buffer));
     } finally {
       fs.closeSync(file);
     }

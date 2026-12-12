@@ -9,6 +9,7 @@ import promptAction from '@ohos.promptAction';
  * 书签页（笔记类只保留书签）
  * 按书分组展示，支持跳转原文、删除
  */
+@Entry
 @Component
 export struct BookmarkPage {
   @State bookmarks: Bookmark[] = [];
@@ -61,7 +62,7 @@ export struct BookmarkPage {
 
       if (this.bookmarks.length === 0) {
         Column() {
-          Image($r('sys.media.ohos_ic_public_favorite'))
+          Image($r('app.media.ohos_ic_public_favorite'))
             .width(56)
             .height(56)
             .opacity(0.4)

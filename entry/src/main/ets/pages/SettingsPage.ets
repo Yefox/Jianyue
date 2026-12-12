@@ -5,6 +5,7 @@ import { UiStyle } from '../common/UiStyle';
  * 设置页（无账号、无会员）
  * 只包含：WebDAV 备份、字体管理入口、语言、关于、反馈
  */
+@Entry
 @Component
 export struct SettingsPage {
   build() {
@@ -62,7 +63,7 @@ export struct SettingsPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      Image($r('sys.media.ohos_ic_public_arrow_right'))
+      Image($r('app.media.ohos_ic_public_arrow_right'))
         .width(18)
         .height(18)
         .fillColor(UiStyle.TEXT_SECONDARY)

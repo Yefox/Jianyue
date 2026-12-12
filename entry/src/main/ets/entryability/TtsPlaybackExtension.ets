@@ -1,5 +1,4 @@
-import ServiceExtensionAbility from '@ohos.app.ability.ServiceExtensionAbility';
-import Want from '@ohos.app.ability.Want';
+import { ServiceExtensionAbility, Want } from '@kit.AbilityKit';
 import hilog from '@ohos.hilog';
 
 const DOMAIN: number = 0x5A17;

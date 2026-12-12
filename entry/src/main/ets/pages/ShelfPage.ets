@@ -148,12 +148,12 @@ struct ShelfPage {
   iconFor(name: string, active: boolean): Resource {
     // 使用系统符号图标（symbol），无激活态时用描边样式名
     if (name === 'book') {
-      return active ? $r('sys.media.ohos_ic_public_book') : $r('sys.media.ohos_ic_public_book');
+      return active ? $r('app.media.ohos_ic_public_book') : $r('app.media.ohos_ic_public_book');
     }
     if (name === 'bookmark') {
-      return $r('sys.media.ohos_ic_public_favorite');
+      return $r('app.media.ohos_ic_public_favorite');
     }
-    return $r('sys.media.ohos_ic_public_settings');
+    return $r('app.media.ohos_ic_public_settings');
   }
 
   @Builder
@@ -173,7 +173,7 @@ struct ShelfPage {
             .margin({ right: 12 })
         }
         Button() {
-          Image($r('sys.media.ohos_ic_public_add'))
+          Image($r('app.media.ohos_ic_public_add'))
             .width(20)
             .height(20)
             .fillColor(Color.White)
@@ -192,7 +192,7 @@ struct ShelfPage {
       // 书架列表 / 空状态
       if (this.books.length === 0 && !this.isLoading) {
         Column() {
-          Image($r('sys.media.ohos_ic_public_book'))
+          Image($r('app.media.ohos_ic_public_book'))
             .width(64)
             .height(64)
             .opacity(0.4)
@@ -289,7 +289,7 @@ struct ShelfPage {
             { text: book.pinned ? '取消置顶' : '置顶', color: '#000000' },
             { text: '移除', color: UiStyle.DANGER.toString() }
           ]
-        }, (err: Error, data: promptAction.ShowActionMenuSuccessResponse): void => {
+        }, (err: Error, data: promptAction.ActionMenuSuccessResponse): void => {
           if (!err && data) {
             if (data.index === 0) {
               this.togglePin(book);

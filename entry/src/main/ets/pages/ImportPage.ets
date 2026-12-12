@@ -60,7 +60,7 @@ struct ImportPage {
   build() {
     Column() {
       Row() {
-        Image($r('sys.media.ohos_ic_public_back'))
+        Image($r('app.media.ohos_ic_public_back'))
           .width(24).height(24).fillColor(UiStyle.PRIMARY)
           .onClick((): void => { router.back(); })
         Text('导入中心').fontSize(20).fontWeight(FontWeight.Bold)
@@ -75,7 +75,7 @@ struct ImportPage {
             Text('从本机导入').fontSize(16).fontWeight(FontWeight.Medium)
             Text('支持 TXT / EPUB').fontSize(12).fontColor(UiStyle.TEXT_SECONDARY).margin({ top: 4 })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          Image($r('sys.media.ohos_ic_public_arrow_right')).width(18).height(18)
+          Image($r('app.media.ohos_ic_public_arrow_right')).width(18).height(18)
         }
         .width('100%').padding(16)
         .onClick((): void => { this.importLocal(); })
@@ -89,7 +89,7 @@ struct ImportPage {
             Text('WebDAV 下载恢复').fontSize(16).fontWeight(FontWeight.Medium)
             Text('从备份恢复书架').fontSize(12).fontColor(UiStyle.TEXT_SECONDARY).margin({ top: 4 })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          Image($r('sys.media.ohos_ic_public_arrow_right')).width(18).height(18)
+          Image($r('app.media.ohos_ic_public_arrow_right')).width(18).height(18)
         }
         .width('100%').padding(16)
         .onClick((): void => { router.pushUrl({ url: 'pages/WebDavPage' }); })
