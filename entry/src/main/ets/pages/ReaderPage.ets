@@ -278,11 +278,36 @@ struct ReaderPage {
         .onAreaChange((oldValue: Area, newValue: Area): void => {
           this.onViewportChange(Number(newValue.width), Number(newValue.height));
         })
-        .onClick((): void => {
-          // 点击正文区唤出/隐藏工具栏
-          this.showToolbar = !this.showToolbar;
-          if (!this.showToolbar) {
-            this.showTypesetting = false;
+        .onClick((event: ClickEvent): void => {
+          // 点击分区：左 1/3 上一页、右 1/3 下一页、中间 1/3 唤出/隐藏工具栏。
+          // 翻页与工具栏各走不同区域，避免"点翻页却弹出设置"的冲突。
+          const w: number = this.viewport.width;
+          const x: number = event.x;
+          if (w <= 0 || x < 0 || x > w) {
+            // 坐标异常时退化为切换工具栏，保证仍可唤出菜单
+            this.showToolbar = !this.showToolbar;
+            if (!this.showToolbar) {
+              this.showTypesetting = false;
+            }
+            return;
+          }
+          const third: number = w / 3;
+          if (x < third) {
+            // 左侧：上一页（仅横向翻页模式，竖向模式点击不翻页）
+            if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
+              this.turnPage(-1);
+            }
+          } else if (x > third * 2) {
+            // 右侧：下一页
+            if (this.settings.pageTurnMode === PageTurnMode.HORIZONTAL) {
+              this.turnPage(1);
+            }
+          } else {
+            // 中间：唤出/隐藏工具栏
+            this.showToolbar = !this.showToolbar;
+            if (!this.showToolbar) {
+              this.showTypesetting = false;
+            }
           }
         })
         .gesture(
