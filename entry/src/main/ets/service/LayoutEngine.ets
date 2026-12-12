@@ -49,11 +49,12 @@ export class LayoutEngine {
     return pages;
   }
 
-  /** 按可用宽度折行（含首行缩进、段间距语义由 \n 保留） */
+  /** 按可用宽度折行（中文禁则：标点避头避尾 + 宽度余量，避免 Text 组件二次折行） */
   private static wrapLines(text: string, settings: ReaderSettings, viewportWidth: number): string[] {
     const usableWidth: number = viewportWidth - 2 * settings.marginHorizontal;
     const charWidth: number = settings.fontSize + settings.letterSpacing;
-    const maxChars: number = Math.max(8, Math.floor(usableWidth / charWidth));
+    // 预留半字余量：估算宽度略小于真实可见宽度，防止 ArkUI Text 二次自动折行
+    const maxChars: number = Math.max(8, Math.floor(usableWidth / charWidth) - 0.5);
     const indentSpaces: string = '　　'; // 两个全角空格 = 首行缩进
 
     const result: string[] = [];
@@ -68,22 +69,40 @@ export class LayoutEngine {
         para = indentSpaces + para;
       }
 
-      // 按"字宽"折行
-      let current: string = '';
+      // 按字宽折行 + 中文禁则
+      let line: string = '';
       let widthUsed: number = 0;
       for (let i: number = 0; i < para.length; i++) {
         const ch: string = para.charAt(i);
-        const w: number = LayoutEngine.isWide(ch) ? 1 : 0.55;
-        if (widthUsed + w > maxChars && current.length > 0) {
-          result.push(current);
-          current = '';
+        const w: number = LayoutEngine.charWidth(ch);
+        if (widthUsed + w > maxChars && line.length > 0) {
+          let breakLine: string = line;
+          let carry: string = '';
+          // 避头：下一字符是禁则行首标点 -> 挪一个本行末字到下一行垫底
+          if (line.length > 1 && LayoutEngine.isNoLineStart(ch)) {
+            carry = breakLine.charAt(breakLine.length - 1);
+            breakLine = breakLine.substring(0, breakLine.length - 1);
+          }
+          // 避尾：本行末尾是禁则行尾标点（前括号/前引号）-> 一并挪到下一行
+          while (breakLine.length > 1 &&
+                 LayoutEngine.isNoLineEnd(breakLine.charAt(breakLine.length - 1))) {
+            const last: string = breakLine.charAt(breakLine.length - 1);
+            carry = last + carry;
+            breakLine = breakLine.substring(0, breakLine.length - 1);
+          }
+          result.push(breakLine);
+          line = carry + ch;
           widthUsed = 0;
+          for (let j: number = 0; j < line.length; j++) {
+            widthUsed += LayoutEngine.charWidth(line.charAt(j));
+          }
+          continue;
         }
-        current += ch;
+        line += ch;
         widthUsed += w;
       }
-      if (current.length > 0) {
-        result.push(current);
+      if (line.length > 0) {
+        result.push(line);
       }
       // 段间距：插入空行近似
       if (settings.paragraphGap > 0 && p < paragraphs.length - 1) {
@@ -93,10 +112,31 @@ export class LayoutEngine {
     return result;
   }
 
-  /** 是否全角字符（中日韩） */
+  /** 字符宽度：全角 1.0，半角 0.55 */
+  private static charWidth(ch: string): number {
+    return LayoutEngine.isWide(ch) ? 1 : 0.55;
+  }
+
+  /**
+   * 是否全角字符。
+   * 关键：中文标点（，。！？；：等在 U+FF00~U+FFEF）必须算全角，
+   * 否则会低估行宽，ArkUI Text 再按全角渲染时触发二次折行，出现标点孤字。
+   */
   private static isWide(ch: string): boolean {
     const code: number = ch.charCodeAt(0);
-    return code >= 0x2E80 && code <= 0x9FFF;
+    return (code >= 0x2E80 && code <= 0x9FFF) ||   // CJK 汉字/部首
+           (code >= 0x3000 && code <= 0x303F) ||   // CJK 标点、全角空格
+           (code >= 0xFF00 && code <= 0xFFEF);     // 全角字母数字与标点
+  }
+
+  /** 禁则行首字符：不能出现在行首的标点 */
+  private static isNoLineStart(ch: string): boolean {
+    return '，。、；：？！）】》」』〉…—·％‰,.;:!?)]}'.indexOf(ch) >= 0;
+  }
+
+  /** 禁则行尾字符：不能出现在行尾的标点 */
+  private static isNoLineEnd(ch: string): boolean {
+    return '（【《「『〈([{'.indexOf(ch) >= 0;
   }
 
   /** 计算整本书的阅读进度（0~1） */
