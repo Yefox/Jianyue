@@ -39,6 +39,10 @@ struct ReaderPage {
   private targetOffset: number = 0;
 
   async aboutToAppear(): Promise<void> {
+    // 朗读状态回调：引擎读完/出错时自动复位按钮，避免面板一直显示"暂停"
+    TtsService.setPlayStateListener((playing: boolean): void => {
+      this.ttsPlaying = playing;
+    });
     const params = router.getParams() as ReaderParams;
     if (params && params.bookId) {
       const books: Book[] = await ReaderPreferences.getBooks();
@@ -65,6 +69,12 @@ struct ReaderPage {
       this.pages = [];
       this.pageIndex = 0;
     }
+  }
+
+  aboutToDisappear(): void {
+    // 停止朗读并释放引擎，避免占用系统 TTS 实例名额、回调泄漏到已销毁页面
+    TtsService.setPlayStateListener(undefined);
+    TtsService.release();
   }
 
   /**
@@ -306,16 +316,18 @@ struct ReaderPage {
     return '';
   }
 
-  /** 听书：朗读/暂停当前页 */
+  /** 听书：播放 / 暂停 / 继续（暂停后再点从断点续读，读完后再点从头读） */
   toggleTts(): void {
-    if (this.ttsPlaying) {
+    const state: TtsPlayState = TtsService.getState().playState;
+    if (state === TtsPlayState.PLAYING) {
       TtsService.pause();
-      this.ttsPlaying = false;
+    } else if (state === TtsPlayState.PAUSED) {
+      TtsService.resume();
     } else {
       const page: LayoutPage = this.pages[this.pageIndex];
       TtsService.speak(page ? page.content : '');
-      this.ttsPlaying = true;
     }
+    // ttsPlaying 由 TtsService 状态回调同步，此处不再手动赋值
   }
 
   /** 听书：切到上一章/下一章并朗读 */
@@ -330,7 +342,7 @@ struct ReaderPage {
     this.jumpToChapter(target);
     const page: LayoutPage = this.pages[this.pageIndex];
     TtsService.speak(page ? page.content : '');
-    this.ttsPlaying = true;
+    // ttsPlaying 由 TtsService 状态回调同步
   }
 
   build() {
