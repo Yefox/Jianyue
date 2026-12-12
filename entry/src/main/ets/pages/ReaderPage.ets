@@ -567,11 +567,11 @@ struct ReaderPage {
           .width(26).height(26).fillColor(this.settings.textColor())
           .onClick((): void => { this.toggleToc(); })
 
-        Image($r('app.media.ohos_ic_public_book'))
+        Image($r('app.media.ohos_ic_public_speaker'))
           .width(26).height(26).fillColor(this.ttsPlaying ? UiStyle.ACCENT : this.settings.textColor())
           .onClick((): void => { this.showTtsPanel = true; })
 
-        Image($r('app.media.ohos_ic_public_font')).width(26).height(26).fillColor(this.settings.textColor())
+        Image($r('app.media.ohos_ic_public_typeset')).width(26).height(26).fillColor(this.settings.textColor())
           .onClick((): void => { this.showTypesetting = true; })
 
         Image($r('app.media.ohos_ic_public_settings')).width(26).height(26).fillColor(this.settings.textColor())
