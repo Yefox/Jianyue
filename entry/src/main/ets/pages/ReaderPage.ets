@@ -1,5 +1,6 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
+import window from '@ohos.window';
 import { Book, BookFormat } from '../model/Book';
 import { Bookmark } from '../model/Bookmark';
 import { Chapter, LayoutPage, ParsedBook } from '../model/ReadingContent';
@@ -37,6 +38,46 @@ struct ReaderPage {
   @State viewport: Viewport = { width: 360, height: 720 };
   private targetChapter: number = -1;
   private targetOffset: number = 0;
+  private sysWindow: window.Window | null = null;
+
+  /**
+   * 让系统状态栏/导航栏背景跟随阅读主题，与正文背景融为一体。
+   * 图标色用正文色：浅色主题正文深→深色图标，暗灰主题正文浅→浅色图标。
+   */
+  private async applySystemBarColor(): Promise<void> {
+    try {
+      if (!this.sysWindow) {
+        this.sysWindow = await window.getLastWindow(getContext(this));
+      }
+      const bg: string = this.settings.backgroundColor();
+      const fg: string = this.settings.textColor();
+      await this.sysWindow.setWindowSystemBarProperties({
+        statusBarColor: bg,
+        statusBarContentColor: fg,
+        navigationBarColor: bg,
+        navigationBarContentColor: fg
+      });
+    } catch (err) {
+      // 系统栏设色失败不应影响阅读，静默忽略
+    }
+  }
+
+  /** 退出阅读页时恢复系统栏默认白色（书架等页面是浅色背景） */
+  private async restoreSystemBarColor(): Promise<void> {
+    try {
+      if (!this.sysWindow) {
+        return;
+      }
+      await this.sysWindow.setWindowSystemBarProperties({
+        statusBarColor: '#FFFFFF',
+        statusBarContentColor: '#2B2B2B',
+        navigationBarColor: '#FFFFFF',
+        navigationBarContentColor: '#2B2B2B'
+      });
+    } catch (err) {
+      // 静默忽略
+    }
+  }
 
   async aboutToAppear(): Promise<void> {
     // 朗读状态回调：引擎读完/出错时自动复位按钮，避免面板一直显示"暂停"
@@ -62,6 +103,7 @@ struct ReaderPage {
     }
     try {
       this.settings = await ReaderPreferences.getSettings();
+      await this.applySystemBarColor();
       await this.loadContent();
     } catch (err) {
       // 解析/排版任一环节异常都不允许冒泡导致应用闪退
@@ -75,6 +117,8 @@ struct ReaderPage {
     // 停止朗读并释放引擎，避免占用系统 TTS 实例名额、回调泄漏到已销毁页面
     TtsService.setPlayStateListener(undefined);
     TtsService.release();
+    // 恢复系统栏默认色，避免书架等页面跟随阅读主题
+    this.restoreSystemBarColor();
   }
 
   /**
@@ -147,6 +191,7 @@ struct ReaderPage {
   async onSettingsChanged(newSettings: ReaderSettings): Promise<void> {
     this.settings = newSettings;
     await ReaderPreferences.saveSettings(this.settings);
+    await this.applySystemBarColor();
     this.buildPages();
   }
 
