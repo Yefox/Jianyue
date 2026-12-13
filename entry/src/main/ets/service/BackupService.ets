@@ -213,6 +213,21 @@ export class BackupService {
    * 3) 拉取 progress.json / bookmarks.json，按文件名回填本地进度与书签
    */
   static async downloadLibrary(config: WebDavConfig): Promise<SyncResult> {
+    return await BackupService.downloadFiles(config, null);
+  }
+
+  /** 列出远程文件清单（供 UI 勾选下载） */
+  static async listRemoteFiles(config: WebDavConfig): Promise<RemoteFileEntry[]> {
+    return await WebDavService.listRemoteFiles(config);
+  }
+
+  /** 只下载用户勾选的文件；进度/书签同步范围也限定在这些文件 */
+  static async downloadSelected(config: WebDavConfig, selectedNames: string[]): Promise<SyncResult> {
+    return await BackupService.downloadFiles(config, selectedNames);
+  }
+
+  /** 下载编排核心：selectedNames 为 null 时下载全部，否则只下载指定文件 */
+  private static async downloadFiles(config: WebDavConfig, selectedNames: string[] | null): Promise<SyncResult> {
     const result: SyncResult = {
       uploadedFiles: 0, skippedFiles: 0, downloadedFiles: 0,
       progressUpdated: 0, bookmarkUpdated: 0, failed: 0
@@ -263,6 +278,10 @@ export class BackupService {
 
     for (const entry of fileMap.entries()) {
       const fileName: string = entry[0];
+      // 勾选模式：跳过未选中的文件
+      if (selectedNames !== null && selectedNames.indexOf(fileName) < 0) {
+        continue;
+      }
       let remoteSize: number = entry[1];
       const localBook: Book | undefined = bookByName.get(fileName);
 
@@ -305,10 +324,25 @@ export class BackupService {
       result.downloadedFiles++;
     }
 
+    // 本次同步涉及的书名集合：全量下载时为所有本地书，勾选模式时仅选中的书
+    const targetNames: Set<string> = new Set<string>();
+    if (selectedNames === null) {
+      for (const name of bookByName.keys()) {
+        targetNames.add(name);
+      }
+    } else {
+      for (const name of selectedNames) {
+        targetNames.add(name);
+      }
+    }
+
     // 回填进度（按文件名）
     const progressPayload: ProgressPayload | null = await WebDavService.readProgress(config);
     if (progressPayload && progressPayload.items) {
       for (const p of progressPayload.items) {
+        if (!targetNames.has(p.fileName)) {
+          continue;
+        }
         const book: Book | undefined = bookByName.get(p.fileName);
         if (book === undefined) {
           continue;
@@ -326,13 +360,19 @@ export class BackupService {
     const bookmarkPayload: BookmarkPayload | null = await WebDavService.readBookmarks(config);
     if (bookmarkPayload && bookmarkPayload.items) {
       const newBookmarks: Bookmark[] = await ReaderPreferences.getBookmarks();
-      // 先移除属于本次同步书目的旧书签，再按远程重建，避免重复
+      // 仅移除"本次涉及书目"的旧书签再按远程重建，未选中书的书签保持不动
       const syncedIds: Set<string> = new Set<string>();
-      for (const b of bookByName.values()) {
-        syncedIds.add(b.id);
+      for (const name of targetNames) {
+        const b: Book | undefined = bookByName.get(name);
+        if (b !== undefined) {
+          syncedIds.add(b.id);
+        }
       }
       const kept: Bookmark[] = newBookmarks.filter((bm: Bookmark): boolean => !syncedIds.has(bm.bookId));
       for (const item of bookmarkPayload.items) {
+        if (!targetNames.has(item.fileName)) {
+          continue;
+        }
         const book: Book | undefined = bookByName.get(item.fileName);
         if (book === undefined) {
           continue;

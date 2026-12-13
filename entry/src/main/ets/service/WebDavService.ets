@@ -350,6 +350,38 @@ export class WebDavService {
     }
   }
 
+  /**
+   * 列出远程所有可同步文件（供 UI 勾选下载）。
+   * 优先读自建索引；索引为空时退回目录 HTML 解析。
+   * 返回的 size 为 -1 表示未知（HTML 来源），下载前可再 HEAD 补测。
+   */
+  static async listRemoteFiles(config: WebDavConfig): Promise<RemoteFileEntry[]> {
+    if (!config.isConfigured()) {
+      return [];
+    }
+    const fileMap: Map<string, number> = new Map<string, number>();
+    const index: RemoteIndex | null = await WebDavService.readIndex(config);
+    if (index && index.files) {
+      for (const entry of index.files) {
+        fileMap.set(entry.name, entry.size);
+      }
+    }
+    if (fileMap.size === 0) {
+      const htmlFiles: RemoteFileEntry[] = await WebDavService.listDirectoryHtml(config);
+      for (const entry of htmlFiles) {
+        if (!fileMap.has(entry.name)) {
+          fileMap.set(entry.name, entry.size);
+        }
+      }
+    }
+    const result: RemoteFileEntry[] = [];
+    for (const entry of fileMap.entries()) {
+      result.push({ name: entry[0], size: entry[1] });
+    }
+    result.sort((a: RemoteFileEntry, b: RemoteFileEntry): number => a.name.localeCompare(b.name));
+    return result;
+  }
+
   /** 检查远程备份是否存在（HEAD，历史入口保留） */
   static async exists(config: WebDavConfig): Promise<boolean> {
     const entry: RemoteFileEntry | null = await WebDavService.headFile(config, WebDavConfig.backupFileName());

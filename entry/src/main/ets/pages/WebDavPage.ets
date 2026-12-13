@@ -1,6 +1,6 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
-import { WebDavConfig, SyncResult } from '../model/WebDavConfig';
+import { WebDavConfig, SyncResult, RemoteFileEntry } from '../model/WebDavConfig';
 import { ReaderPreferences } from '../service/ReaderPreferences';
 import { WebDavService } from '../service/WebDavService';
 import { BackupService } from '../service/BackupService';
@@ -19,6 +19,9 @@ struct WebDavPage {
   @State statusText: string = '';
   @State detailText: string = '';
   @State showLegacy: boolean = false;
+  @State showDownloadList: boolean = false;
+  @State remoteFiles: RemoteFileEntry[] = [];
+  @State selectedFiles: Set<string> = new Set<string>();
 
   async aboutToAppear(): Promise<void> {
     this.config = await ReaderPreferences.getWebDavConfig();
@@ -75,6 +78,73 @@ struct WebDavPage {
     promptAction.showToast({ message: this.statusText });
   }
 
+  /** 切换下载文件列表显示；首次打开时拉取远程文件清单 */
+  async toggleDownloadList(): Promise<void> {
+    if (this.showDownloadList) {
+      this.showDownloadList = false;
+      return;
+    }
+    if (!this.config.isConfigured()) {
+      promptAction.showToast({ message: '请先填写完整配置' });
+      return;
+    }
+    this.busy = true;
+    await this.saveConfig();
+    this.remoteFiles = await BackupService.listRemoteFiles(this.config);
+    this.busy = false;
+    this.statusText = '';
+    this.detailText = '';
+    this.showDownloadList = true;
+    if (this.remoteFiles.length === 0) {
+      this.statusText = '未发现远程文件（请先上传，或检查远程目录）';
+    }
+  }
+
+  /** 全选 / 取消全选 */
+  toggleSelectAll(): void {
+    if (this.selectedFiles.size === this.remoteFiles.length && this.remoteFiles.length > 0) {
+      this.selectedFiles = new Set<string>();
+    } else {
+      const all: Set<string> = new Set<string>();
+      for (const f of this.remoteFiles) {
+        all.add(f.name);
+      }
+      this.selectedFiles = all;
+    }
+  }
+
+  /** 勾选 / 取消单个文件（重建 Set 以触发 UI 刷新） */
+  toggleSelect(name: string): void {
+    const next: Set<string> = new Set<string>(this.selectedFiles);
+    if (next.has(name)) {
+      next.delete(name);
+    } else {
+      next.add(name);
+    }
+    this.selectedFiles = next;
+  }
+
+  /** 下载勾选的文件 */
+  async downloadSelected(): Promise<void> {
+    if (this.selectedFiles.size === 0) {
+      promptAction.showToast({ message: '请先勾选要下载的文件' });
+      return;
+    }
+    const names: string[] = [];
+    for (const name of this.selectedFiles) {
+      names.push(name);
+    }
+    this.busy = true;
+    this.statusText = '正在下载所选文件…';
+    this.detailText = '';
+    const r: SyncResult = await BackupService.downloadSelected(this.config, names);
+    this.busy = false;
+    this.statusText = r.failed === 0 ? '下载完成，请返回书架刷新' : '下载完成（部分失败）';
+    this.detailText = this.formatResult(r, false);
+    promptAction.showToast({ message: this.statusText });
+  }
+
+  /** 一键下载全部（保留入口，列表模式下也可直接用） */
   async downloadLibrary(): Promise<void> {
     if (!this.config.isConfigured()) {
       promptAction.showToast({ message: '请先填写完整配置' });
@@ -82,7 +152,7 @@ struct WebDavPage {
     }
     promptAction.showDialog({
       title: '确认下载',
-      message: '将扫描远程目录：一致的文件跳过，仅同步进度与书签；新增文件下载到本机书架。确定继续？',
+      message: '将下载远程全部文件：一致的文件跳过，仅同步进度与书签；新增文件下载到本机书架。确定继续？',
       buttons: [
         { text: '取消', color: '#666666' },
         { text: '确认下载', color: UiStyle.PRIMARY.toString() }
@@ -212,13 +282,100 @@ struct WebDavPage {
             .enabled(!this.busy)
             .onClick((): void => { this.uploadLibrary(); })
 
-          Button('下载书库到本机')
+          Button(this.showDownloadList ? '收起文件列表' : '选择文件下载')
             .width('100%')
             .backgroundColor('#E8F0F8')
             .fontColor(UiStyle.PRIMARY)
             .margin({ top: 12 })
             .enabled(!this.busy)
-            .onClick((): void => { this.downloadLibrary(); })
+            .onClick((): void => { this.toggleDownloadList(); })
+
+          if (this.showDownloadList) {
+            Column() {
+              // 列表操作栏：全选 + 已选计数
+              Row() {
+                Text(`远程文件 ${this.remoteFiles.length} 个`)
+                  .fontSize(13).fontColor(UiStyle.TEXT_SECONDARY)
+                Blank()
+                Text(`已选 ${this.selectedFiles.size}`)
+                  .fontSize(13).fontColor(UiStyle.PRIMARY)
+                  .margin({ right: 12 })
+                Text(this.selectedFiles.size === this.remoteFiles.length && this.remoteFiles.length > 0 ? '取消全选' : '全选')
+                  .fontSize(13).fontColor(UiStyle.PRIMARY)
+                  .onClick((): void => { this.toggleSelectAll(); })
+              }
+              .width('100%')
+              .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+
+              if (this.remoteFiles.length > 0) {
+                List() {
+                  ForEach(this.remoteFiles, (f: RemoteFileEntry): void => {
+                    ListItem() {
+                      Row() {
+                        // 自绘勾选框：选中填主色并画勾，未选中为空心
+                        Stack() {
+                          if (this.selectedFiles.has(f.name)) {
+                            Column() {
+                              Row()
+                                .width(10).height(6)
+                                .border({ width: { bottom: 2, left: 2 }, color: Color.White })
+                                .rotate({ angle: -45 })
+                                .margin({ top: -2 })
+                            }
+                            .width(22).height(22)
+                            .backgroundColor(UiStyle.PRIMARY)
+                            .borderRadius(4)
+                            .justifyContent(FlexAlign.Center)
+                          } else {
+                            Column()
+                              .width(22).height(22)
+                              .border({ width: 1.5, color: UiStyle.TEXT_SECONDARY })
+                              .borderRadius(4)
+                          }
+                        }
+                        .width(22).height(22)
+                        Column() {
+                          Text(f.name)
+                            .fontSize(14).fontColor(UiStyle.TEXT_PRIMARY)
+                            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                          Text(f.size >= 0 ? (f.size / 1024).toFixed(0) + ' KB' : '大小未知')
+                            .fontSize(11).fontColor(UiStyle.TEXT_SECONDARY).margin({ top: 2 })
+                        }
+                        .layoutWeight(1)
+                        .alignItems(HorizontalAlign.Start)
+                        .margin({ left: 10 })
+                      }
+                      .width('100%')
+                      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                      .onClick((): void => { this.toggleSelect(f.name); })
+                    }
+                  }, (f: RemoteFileEntry): string => f.name)
+                }
+                .width('100%')
+                .height(240)
+                .divider({ strokeWidth: 0.5, color: UiStyle.DIVIDER })
+
+                Button(`下载选中 (${this.selectedFiles.size})`)
+                  .width('100%')
+                  .backgroundColor(UiStyle.PRIMARY)
+                  .margin({ top: 12 })
+                  .enabled(!this.busy && this.selectedFiles.size > 0)
+                  .onClick((): void => { this.downloadSelected(); })
+
+                Button('下载全部文件')
+                  .width('100%')
+                  .backgroundColor('#F4F6F8')
+                  .fontColor(UiStyle.TEXT_PRIMARY)
+                  .margin({ top: 8 })
+                  .enabled(!this.busy)
+                  .onClick((): void => { this.downloadLibrary(); })
+              }
+            }
+            .width('100%')
+            .backgroundColor(UiStyle.CARD_BG)
+            .borderRadius(UiStyle.RADIUS)
+            .margin({ top: 8 })
+          }
 
           if (this.statusText.length > 0) {
             Text(this.statusText).fontSize(13).fontColor(UiStyle.PRIMARY).margin({ top: 16 })
