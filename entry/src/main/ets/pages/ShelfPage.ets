@@ -1,5 +1,7 @@
 import { Book, BookFormat, detectFormat } from '../model/Book';
 import { ReaderPreferences } from '../service/ReaderPreferences';
+import { BackupService } from '../service/BackupService';
+import { WebDavConfig, SyncResult } from '../model/WebDavConfig';
 import { UiStyle } from '../common/UiStyle';
 import router from '@ohos.router';
 import picker from '@ohos.file.picker';
@@ -14,6 +16,10 @@ struct ShelfPage {
   @State books: Book[] = [];
   @State currentTab: number = 0;
   @State isLoading: boolean = true;
+  // 上传选择模式
+  @State uploadMode: boolean = false;
+  @State selectedBooks: Set<string> = new Set<string>();
+  @State uploadBusy: boolean = false;
 
   aboutToAppear(): void {
     this.loadBooks();
@@ -105,6 +111,72 @@ struct ShelfPage {
     }
   }
 
+  // ---------- 上传到 WebDAV ----------
+  /** 进入/退出上传选择模式 */
+  toggleUploadMode(): void {
+    this.uploadMode = !this.uploadMode;
+    this.selectedBooks = new Set<string>();
+  }
+
+  /** 勾选/取消一本书（重建 Set 触发刷新） */
+  toggleBookSelect(id: string): void {
+    const next: Set<string> = new Set<string>(this.selectedBooks);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    this.selectedBooks = next;
+  }
+
+  /** 全选/取消全选 */
+  toggleSelectAll(): void {
+    if (this.selectedBooks.size === this.books.length && this.books.length > 0) {
+      this.selectedBooks = new Set<string>();
+    } else {
+      const all: Set<string> = new Set<string>();
+      for (const b of this.books) {
+        all.add(b.id);
+      }
+      this.selectedBooks = all;
+    }
+  }
+
+  /** 把勾选的书上传到 WebDAV */
+  async uploadToWebDav(): Promise<void> {
+    if (this.selectedBooks.size === 0) {
+      promptAction.showToast({ message: '请先勾选要上传的书' });
+      return;
+    }
+    const config: WebDavConfig = await ReaderPreferences.getWebDavConfig();
+    if (!config.isConfigured()) {
+      promptAction.showDialog({
+        title: '未配置 WebDAV',
+        message: '请先在「设置 → WebDAV 备份」填写服务器地址与账号。现在去配置？',
+        buttons: [
+          { text: '取消', color: '#666666' },
+          { text: '去配置', color: UiStyle.PRIMARY.toString() }
+        ]
+      }, (err: Error, data: promptAction.ShowDialogSuccessResponse): void => {
+        if (!err && data && data.index === 1) {
+          router.pushUrl({ url: 'pages/WebDavPage' });
+        }
+      });
+      return;
+    }
+    const ids: string[] = [];
+    for (const id of this.selectedBooks) {
+      ids.push(id);
+    }
+    this.uploadBusy = true;
+    const r: SyncResult = await BackupService.uploadSelected(config, ids);
+    this.uploadBusy = false;
+    const msg: string = `上传完成 · 文件${r.uploadedFiles} · 跳过${r.skippedFiles} · 失败${r.failed}`;
+    promptAction.showToast({ message: msg });
+    this.uploadMode = false;
+    this.selectedBooks = new Set<string>();
+  }
+
   build() {
     Stack() {
       Tabs({ barPosition: BarPosition.End, index: this.currentTab }) {
@@ -172,25 +244,40 @@ struct ShelfPage {
           .fontWeight(FontWeight.Bold)
           .fontColor(UiStyle.PRIMARY)
         Blank()
-        if (this.books.length > 0) {
-          Text(`${this.books.length} 本`)
+        if (this.uploadMode) {
+          Text('取消')
+            .fontSize(15)
+            .fontColor(UiStyle.PRIMARY)
+            .onClick((): void => { this.toggleUploadMode(); })
+        } else {
+          if (this.books.length > 0) {
+            Text(`${this.books.length} 本`)
+              .fontSize(13)
+              .fontColor(UiStyle.TEXT_SECONDARY)
+              .margin({ right: 12 })
+          }
+          Button('备份')
             .fontSize(13)
-            .fontColor(UiStyle.TEXT_SECONDARY)
-            .margin({ right: 12 })
+            .height(36)
+            .padding({ left: 14, right: 14 })
+            .backgroundColor('#E8F0F8')
+            .fontColor(UiStyle.PRIMARY)
+            .margin({ right: 10 })
+            .onClick((): void => { this.toggleUploadMode(); })
+          Button() {
+            Image($r('app.media.ohos_ic_public_add'))
+              .width(20)
+              .height(20)
+              .fillColor(Color.White)
+          }
+          .width(40)
+          .height(40)
+          .borderRadius(20)
+          .backgroundColor(UiStyle.PRIMARY)
+          .onClick((): void => {
+            this.importBooks();
+          })
         }
-        Button() {
-          Image($r('app.media.ohos_ic_public_add'))
-            .width(20)
-            .height(20)
-            .fillColor(Color.White)
-        }
-        .width(40)
-        .height(40)
-        .borderRadius(20)
-        .backgroundColor(UiStyle.PRIMARY)
-        .onClick((): void => {
-          this.importBooks();
-        })
       }
       .width('100%')
       .padding({ left: UiStyle.PADDING, right: UiStyle.PADDING, top: 12, bottom: 12 })
@@ -222,6 +309,30 @@ struct ShelfPage {
         .layoutWeight(1)
         .padding({ left: UiStyle.PADDING, right: UiStyle.PADDING })
       }
+
+      // 上传选择模式底部操作条
+      if (this.uploadMode) {
+        Row() {
+          Text(this.selectedBooks.size === this.books.length && this.books.length > 0 ? '取消全选' : '全选')
+            .fontSize(14).fontColor(UiStyle.PRIMARY)
+            .onClick((): void => { this.toggleSelectAll(); })
+          Blank()
+          if (this.uploadBusy) {
+            LoadingProgress().width(24).height(24)
+          }
+          Button(`上传到 WebDAV (${this.selectedBooks.size})`)
+            .fontSize(14)
+            .height(40)
+            .padding({ left: 18, right: 18 })
+            .backgroundColor(UiStyle.PRIMARY)
+            .enabled(!this.uploadBusy && this.selectedBooks.size > 0)
+            .onClick((): void => { this.uploadToWebDav(); })
+        }
+        .width('100%')
+        .padding({ left: UiStyle.PADDING, right: UiStyle.PADDING, top: 12, bottom: 12 })
+        .backgroundColor(UiStyle.CARD_BG)
+        .shadow({ radius: 6, color: '#22000000', offsetY: -2 })
+      }
     }
     .width('100%')
     .height('100%')
@@ -230,6 +341,32 @@ struct ShelfPage {
   @Builder
   BookRow(book: Book) {
     Row() {
+      // 选择模式下的勾选框
+      if (this.uploadMode) {
+        Stack() {
+          if (this.selectedBooks.has(book.id)) {
+            Column() {
+              Row()
+                .width(10).height(6)
+                .border({ width: { bottom: 2, left: 2 }, color: Color.White })
+                .rotate({ angle: -45 })
+                .margin({ top: -2 })
+            }
+            .width(22).height(22)
+            .backgroundColor(UiStyle.PRIMARY)
+            .borderRadius(4)
+            .justifyContent(FlexAlign.Center)
+          } else {
+            Column()
+              .width(22).height(22)
+              .border({ width: 1.5, color: UiStyle.TEXT_SECONDARY })
+              .borderRadius(4)
+          }
+        }
+        .width(22).height(22)
+        .margin({ right: 12 })
+      }
+
       // 封面占位（首字母色块）
       Column() {
         Text(book.title.substring(0, 1))
@@ -285,10 +422,17 @@ struct ShelfPage {
     .borderRadius(UiStyle.RADIUS)
     .margin({ bottom: 10 })
     .onClick((): void => {
-      this.openBook(book);
+      if (this.uploadMode) {
+        this.toggleBookSelect(book.id);
+      } else {
+        this.openBook(book);
+      }
     })
     .gesture(
       LongPressGesture().onAction((): void => {
+        if (this.uploadMode) {
+          return; // 选择模式不弹出操作菜单
+        }
         promptAction.showActionMenu({
           title: book.title,
           buttons: [

@@ -91,13 +91,22 @@ export class BackupService {
     }
   }
 
-  /**
-   * 完整上传书库：
-   * 1) 逐本上传小说文件（HEAD 比对文件名+大小，一致则跳过）
-   * 2) 进度汇总 progress.json、书签汇总 bookmarks.json 单独上传
-   * 3) 上传文件索引 index.json，供下载端发现文件与大小
-   */
+  /** 完整上传书库 */
   static async uploadLibrary(config: WebDavConfig): Promise<SyncResult> {
+    return await BackupService.uploadFiles(config, null);
+  }
+
+  /** 上传书架中选中的书（进度/书签/索引与远程合并，未选中书的数据保留） */
+  static async uploadSelected(config: WebDavConfig, selectedIds: string[]): Promise<SyncResult> {
+    return await BackupService.uploadFiles(config, selectedIds);
+  }
+
+  /**
+   * 上传编排核心：selectedIds 为 null 时上传全部，否则只上传指定 book.id。
+   * 1) 逐本上传小说文件（HEAD 比对文件名+大小，一致则跳过）
+   * 2) 进度/书签/索引：选中模式先读远程已有数据再合并，避免丢失未选中书的数据
+   */
+  private static async uploadFiles(config: WebDavConfig, selectedIds: string[] | null): Promise<SyncResult> {
     const result: SyncResult = {
       uploadedFiles: 0, skippedFiles: 0, downloadedFiles: 0,
       progressUpdated: 0, bookmarkUpdated: 0, failed: 0
@@ -107,12 +116,16 @@ export class BackupService {
       return result;
     }
 
-    const books: Book[] = await ReaderPreferences.getBooks();
+    const allBooks: Book[] = await ReaderPreferences.getBooks();
     const bookmarks: Bookmark[] = await ReaderPreferences.getBookmarks();
-    const indexEntries: RemoteFileEntry[] = [];
-    const progressItems: ProgressEntry[] = [];
+    // 本次要上传的书
+    const books: Book[] = selectedIds === null
+      ? allBooks
+      : allBooks.filter((b: Book): boolean => selectedIds.indexOf(b.id) >= 0);
+    if (books.length === 0) {
+      return result;
+    }
 
-    // 读一次远程索引，供 HEAD 不可用时按大小比对
     const remoteIndex: RemoteIndex | null = await WebDavService.readIndex(config);
     const remoteSizeMap: Map<string, number> = new Map<string, number>();
     if (remoteIndex && remoteIndex.files) {
@@ -121,12 +134,44 @@ export class BackupService {
       }
     }
 
+    // 以文件名为 key 的合并容器；选中模式下用远程已有数据初始化，全量模式从空开始
+    const indexByName: Map<string, number> = new Map<string, number>();
+    const progressByName: Map<string, ProgressEntry> = new Map<string, ProgressEntry>();
+    const bookmarksByName: Map<string, BookmarkEntry[]> = new Map<string, BookmarkEntry[]>();
+    if (selectedIds !== null) {
+      if (remoteIndex && remoteIndex.files) {
+        for (const e of remoteIndex.files) {
+          indexByName.set(e.name, e.size);
+        }
+      }
+      const rp: ProgressPayload | null = await WebDavService.readProgress(config);
+      if (rp && rp.items) {
+        for (const p of rp.items) {
+          progressByName.set(p.fileName, p);
+        }
+      }
+      const rb: BookmarkPayload | null = await WebDavService.readBookmarks(config);
+      if (rb && rb.items) {
+        for (const item of rb.items) {
+          const list: BookmarkEntry[] = bookmarksByName.get(item.fileName) ?? [];
+          list.push(item);
+          bookmarksByName.set(item.fileName, list);
+        }
+      }
+    }
+
+    // 选中书的 id→文件名，用于重建它的书签
+    const selectedIdsSet: Set<string> = new Set<string>();
+    for (const b of books) {
+      selectedIdsSet.add(b.id);
+    }
+
     for (const book of books) {
       const fileName: string = BackupService.fileNameOf(book);
       const localSize: number = BackupService.localSize(book);
 
-      // 进度单独记录（按文件名）
-      progressItems.push({
+      // 进度（按文件名覆盖到合并容器）
+      progressByName.set(fileName, {
         fileName: fileName,
         progress: book.progress,
         lastChapter: book.lastChapter,
@@ -134,6 +179,22 @@ export class BackupService {
         lastReadAt: book.lastReadAt,
         pinned: book.pinned
       });
+      // 该书的书签：用本地重建覆盖，未选中书保留远程原值
+      const bmList: BookmarkEntry[] = [];
+      for (const bm of bookmarks) {
+        if (bm.bookId !== book.id) {
+          continue;
+        }
+        bmList.push({
+          id: bm.id,
+          fileName: fileName,
+          chapterIndex: bm.chapterIndex,
+          charOffset: bm.charOffset,
+          excerpt: bm.excerpt,
+          createdAt: bm.createdAt
+        });
+      }
+      bookmarksByName.set(fileName, bmList);
 
       // 内置示例书：无本地字节可传，跳过文件但保留进度记录
       if (book.uri.startsWith(RAWFILE_PREFIX)) {
@@ -150,7 +211,7 @@ export class BackupService {
       }
       if (remoteSize >= 0 && remoteSize === localSize) {
         result.skippedFiles++;
-        indexEntries.push({ name: fileName, size: remoteSize });
+        indexByName.set(fileName, remoteSize);
         continue;
       }
 
@@ -162,31 +223,26 @@ export class BackupService {
       const ok: boolean = await WebDavService.uploadFile(config, fileName, bytes);
       if (ok) {
         result.uploadedFiles++;
-        indexEntries.push({ name: fileName, size: bytes.byteLength });
+        indexByName.set(fileName, bytes.byteLength);
       } else {
         result.failed++;
       }
     }
 
-    // 书签按文件名重建（下载端再映射回本地 bookId）
-    const bookNameById: Map<string, string> = new Map<string, string>();
-    for (const book of books) {
-      bookNameById.set(book.id, BackupService.fileNameOf(book));
+    // 合并容器 → payload
+    const progressItems: ProgressEntry[] = [];
+    for (const entry of progressByName) {
+      progressItems.push(entry[1]);
     }
     const bookmarkItems: BookmarkEntry[] = [];
-    for (const bm of bookmarks) {
-      const name: string | undefined = bookNameById.get(bm.bookId);
-      if (name === undefined) {
-        continue;
+    for (const entry of bookmarksByName) {
+      for (const item of entry[1]) {
+        bookmarkItems.push(item);
       }
-      bookmarkItems.push({
-        id: bm.id,
-        fileName: name,
-        chapterIndex: bm.chapterIndex,
-        charOffset: bm.charOffset,
-        excerpt: bm.excerpt,
-        createdAt: bm.createdAt
-      });
+    }
+    const indexEntries: RemoteFileEntry[] = [];
+    for (const entry of indexByName) {
+      indexEntries.push({ name: entry[0], size: entry[1] });
     }
 
     const progressPayload: ProgressPayload = { version: 1, items: progressItems };
