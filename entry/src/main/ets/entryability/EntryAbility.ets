@@ -5,6 +5,7 @@ import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import Want from '@ohos.app.ability.Want';
 import { ReaderPreferences } from '../service/ReaderPreferences';
 import { TxtParser } from '../service/TxtParser';
+import { BackupService } from '../service/BackupService';
 
 const DOMAIN: number = 0x5A17;
 const TAG: string = 'EntryAbility';
@@ -14,6 +15,8 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, TAG, 'onCreate');
     // 注入上下文，供 TxtParser 读取 rawfile 内置资源
     TxtParser.appContext = this.context;
+    // 注入上下文，供备份服务把下载的书写入应用沙箱
+    BackupService.appContext = this.context;
     // 初始化本地偏好设置（书架、书签、排版、WebDAV 配置）
     ReaderPreferences.init(this.context);
   }

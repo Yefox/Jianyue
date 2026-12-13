@@ -1,17 +1,19 @@
 import http from '@ohos.net.http';
 import util from '@ohos.util';
 import hilog from '@ohos.hilog';
-import { WebDavConfig, BackupPayload } from '../model/WebDavConfig';
+import {
+  WebDavConfig, BackupPayload, RemoteIndex, RemoteFileEntry,
+  ProgressPayload, BookmarkPayload
+} from '../model/WebDavConfig';
 
 const DOMAIN: number = 0x5A17;
 const TAG: string = 'WebDavService';
 
 /**
- * WebDAV 备份服务（首期唯一备份方案）
- * 通过 @ohos.net.http 实现 WebDAV 的 PROPFIND / GET / PUT
- * - 上传备份：PUT 一个 JSON 文件
- * - 下载恢复：GET 该 JSON 文件
- * - PROPFIND：检查远程文件是否存在（可选）
+ * WebDAV 传输层
+ * 基于 @ohos.net.http 的 GET / PUT / HEAD。
+ * 注意：鸿蒙 http.RequestMethod 不支持 PROPFIND，无法标准列目录；
+ * 目录发现走「自建索引 jianyue-index.json」为主、「目录 HTML 解析」为辅。
  */
 export class WebDavService {
 
@@ -25,26 +27,48 @@ export class WebDavService {
     return `Basic ${encoded}`;
   }
 
-  /** 规范化远程 URL */
+  /** 规范化 URL：base + 相对文件名 */
   private static normalizeUrl(baseUrl: string, remotePath: string): string {
     const base: string = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
     const path: string = remotePath.startsWith('/') ? remotePath.substring(1) : remotePath;
-    return base + path;
+    return base + WebDavService.encodePath(path);
   }
 
-  /**
-   * 上传备份（PUT）
-   * @param payload 备份数据
-   * @returns 是否成功
-   */
+  /** 对路径中的中文/空格做转义，保留 / 分隔符 */
+  private static encodePath(path: string): string {
+    const parts: string[] = path.split('/');
+    for (let i: number = 0; i < parts.length; i++) {
+      parts[i] = encodeURIComponent(parts[i]);
+    }
+    return parts.join('/');
+  }
+
+  private static ok(code: number): boolean {
+    return code >= 200 && code < 300;
+  }
+
+  /** 从响应头读取 Content-Length（头 key 大小写不敏感） */
+  private static contentLength(header: Object): number {
+    const obj: Record<string, Object> = header as Record<string, Object>;
+    const keys: string[] = Object.keys(obj);
+    for (const key of keys) {
+      if (key.toLowerCase() === 'content-length') {
+        const raw: Object = obj[key];
+        const n: number = Number.parseInt(String(raw), 10);
+        return Number.isNaN(n) ? -1 : n;
+      }
+    }
+    return -1;
+  }
+
+  // ==================== 旧整包备份（历史兼容） ====================
+
+  /** 上传整包备份（PUT JSON） */
   static async upload(config: WebDavConfig, payload: BackupPayload): Promise<boolean> {
     if (!config.isConfigured()) {
-      hilog.error(DOMAIN, TAG, 'WebDAV not configured');
       return false;
     }
     const url: string = WebDavService.normalizeUrl(config.serverUrl, config.backupPath());
-    const body: string = JSON.stringify(payload);
-
     const request = http.createHttp();
     try {
       const response: http.HttpResponse = await request.request(url, {
@@ -53,25 +77,20 @@ export class WebDavService {
           'Authorization': WebDavService.authHeader(config),
           'Content-Type': 'application/json; charset=utf-8'
         },
-        extraData: body,
+        extraData: JSON.stringify(payload),
         connectTimeout: 15000,
         readTimeout: 15000
       });
-      const ok: boolean = response.responseCode >= 200 && response.responseCode < 300;
-      hilog.info(DOMAIN, TAG, 'upload responseCode=%{public}d', response.responseCode);
-      return ok;
+      return WebDavService.ok(response.responseCode as number);
     } catch (err) {
-      hilog.error(DOMAIN, TAG, 'upload failed');
+      hilog.error(DOMAIN, TAG, 'legacy upload failed');
       return false;
     } finally {
       request.destroy();
     }
   }
 
-  /**
-   * 下载恢复（GET）
-   * @returns 备份数据，失败返回 null
-   */
+  /** 下载整包备份（GET JSON） */
   static async download(config: WebDavConfig): Promise<BackupPayload | null> {
     if (!config.isConfigured()) {
       return null;
@@ -81,21 +100,125 @@ export class WebDavService {
     try {
       const response: http.HttpResponse = await request.request(url, {
         method: http.RequestMethod.GET,
-        header: {
-          'Authorization': WebDavService.authHeader(config)
-        },
+        header: { 'Authorization': WebDavService.authHeader(config) },
         connectTimeout: 15000,
         readTimeout: 15000,
         expectDataType: http.HttpDataType.STRING
       });
-      if (response.responseCode < 200 || response.responseCode >= 300) {
-        hilog.error(DOMAIN, TAG, 'download responseCode=%{public}d', response.responseCode);
+      if (!WebDavService.ok(response.responseCode as number)) {
         return null;
       }
-      const result: string = response.result as string;
-      return JSON.parse(result) as BackupPayload;
+      return JSON.parse(response.result as string) as BackupPayload;
     } catch (err) {
-      hilog.error(DOMAIN, TAG, 'download failed');
+      return null;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  // ==================== 新分步备份：二进制文件 ====================
+
+  /** 上传单个二进制文件（小说文件 PUT） */
+  static async uploadFile(config: WebDavConfig, fileName: string, data: ArrayBuffer): Promise<boolean> {
+    if (!config.isConfigured()) {
+      return false;
+    }
+    const url: string = WebDavService.normalizeUrl(config.serverUrl, config.remoteFilePath(fileName));
+    const request = http.createHttp();
+    try {
+      const response: http.HttpResponse = await request.request(url, {
+        method: http.RequestMethod.PUT,
+        header: {
+          'Authorization': WebDavService.authHeader(config),
+          'Content-Type': 'application/octet-stream'
+        },
+        extraData: data,
+        connectTimeout: 30000,
+        readTimeout: 30000
+      });
+      return WebDavService.ok(response.responseCode as number);
+    } catch (err) {
+      hilog.error(DOMAIN, TAG, 'uploadFile failed: %{public}s', fileName);
+      return false;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /** 上传 JSON 数据（进度/书签/索引） */
+  static async uploadJson(config: WebDavConfig, fileName: string, json: string): Promise<boolean> {
+    if (!config.isConfigured()) {
+      return false;
+    }
+    const url: string = WebDavService.normalizeUrl(config.serverUrl, config.remoteFilePath(fileName));
+    const request = http.createHttp();
+    try {
+      const response: http.HttpResponse = await request.request(url, {
+        method: http.RequestMethod.PUT,
+        header: {
+          'Authorization': WebDavService.authHeader(config),
+          'Content-Type': 'application/json; charset=utf-8'
+        },
+        extraData: json,
+        connectTimeout: 15000,
+        readTimeout: 15000
+      });
+      return WebDavService.ok(response.responseCode as number);
+    } catch (err) {
+      hilog.error(DOMAIN, TAG, 'uploadJson failed: %{public}s', fileName);
+      return false;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /** 下载单个二进制文件；失败返回 null */
+  static async downloadFile(config: WebDavConfig, fileName: string): Promise<ArrayBuffer | null> {
+    if (!config.isConfigured()) {
+      return null;
+    }
+    const url: string = WebDavService.normalizeUrl(config.serverUrl, config.remoteFilePath(fileName));
+    const request = http.createHttp();
+    try {
+      const response: http.HttpResponse = await request.request(url, {
+        method: http.RequestMethod.GET,
+        header: { 'Authorization': WebDavService.authHeader(config) },
+        connectTimeout: 30000,
+        readTimeout: 30000,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER
+      });
+      if (!WebDavService.ok(response.responseCode as number)) {
+        return null;
+      }
+      return response.result as ArrayBuffer;
+    } catch (err) {
+      hilog.error(DOMAIN, TAG, 'downloadFile failed: %{public}s', fileName);
+      return null;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /** 下载 JSON 文件；失败返回 null */
+  static async downloadJson(config: WebDavConfig, fileName: string): Promise<string | null> {
+    if (!config.isConfigured()) {
+      return null;
+    }
+    const url: string = WebDavService.normalizeUrl(config.serverUrl, config.remoteFilePath(fileName));
+    const request = http.createHttp();
+    try {
+      const response: http.HttpResponse = await request.request(url, {
+        method: http.RequestMethod.GET,
+        header: { 'Authorization': WebDavService.authHeader(config) },
+        connectTimeout: 15000,
+        readTimeout: 15000,
+        expectDataType: http.HttpDataType.STRING
+      });
+      if (!WebDavService.ok(response.responseCode as number)) {
+        return null;
+      }
+      return response.result as string;
+    } catch (err) {
       return null;
     } finally {
       request.destroy();
@@ -103,32 +226,134 @@ export class WebDavService {
   }
 
   /**
-   * 检查远程备份是否存在（HEAD）
-   * 鸿蒙 HTTP 模块不支持 PROPFIND，改用标准 HEAD 请求探测文件存在性。
-   * 部分 WebDAV 服务对 HEAD 支持不一致，失败时返回 false 但可继续尝试下载
+   * HEAD 探测远程文件是否存在及其大小（用于一致性判定的预筛选）。
+   * 部分 WebDAV 服务不支持 HEAD 或不返回 Content-Length，此时 size 为 -1，
+   * 上层可退回到「索引里的 size」或「直接下载比对」。
    */
-  static async exists(config: WebDavConfig): Promise<boolean> {
+  static async headFile(config: WebDavConfig, fileName: string): Promise<RemoteFileEntry | null> {
     if (!config.isConfigured()) {
-      return false;
+      return null;
     }
-    const url: string = WebDavService.normalizeUrl(config.serverUrl, config.backupPath());
+    const url: string = WebDavService.normalizeUrl(config.serverUrl, config.remoteFilePath(fileName));
     const request = http.createHttp();
     try {
       const response: http.HttpResponse = await request.request(url, {
         method: http.RequestMethod.HEAD,
-        header: {
-          'Authorization': WebDavService.authHeader(config),
-          'Depth': '0'
-        },
+        header: { 'Authorization': WebDavService.authHeader(config) },
         connectTimeout: 10000,
         readTimeout: 10000
       });
-      return response.responseCode >= 200 && response.responseCode < 300;
+      if (!WebDavService.ok(response.responseCode as number)) {
+        return null;
+      }
+      const entry: RemoteFileEntry = {
+        name: fileName,
+        size: WebDavService.contentLength(response.header)
+      };
+      return entry;
     } catch (err) {
-      return false;
+      return null;
     } finally {
       request.destroy();
     }
+  }
+
+  /** 读取远程索引 jianyue-index.json */
+  static async readIndex(config: WebDavConfig): Promise<RemoteIndex | null> {
+    const json: string | null = await WebDavService.downloadJson(config, WebDavConfig.indexFileName());
+    if (!json) {
+      return null;
+    }
+    try {
+      return JSON.parse(json) as RemoteIndex;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /** 读取远程进度汇总 */
+  static async readProgress(config: WebDavConfig): Promise<ProgressPayload | null> {
+    const json: string | null = await WebDavService.downloadJson(config, WebDavConfig.progressFileName());
+    if (!json) {
+      return null;
+    }
+    try {
+      return JSON.parse(json) as ProgressPayload;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /** 读取远程书签汇总 */
+  static async readBookmarks(config: WebDavConfig): Promise<BookmarkPayload | null> {
+    const json: string | null = await WebDavService.downloadJson(config, WebDavConfig.bookmarksFileName());
+    if (!json) {
+      return null;
+    }
+    try {
+      return JSON.parse(json) as BookmarkPayload;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /**
+   * 目录 HTML 扫描（兜底方案）。
+   * 部分 WebDAV 服务对目录 GET 返回 HTML 索引页（含 <a href="xxx.txt">），
+   * 从这里正则提取 .txt/.epub 文件名。坚果云等服务返回 403 时此方法返回空数组，
+   * 上层依赖自建索引。
+   */
+  static async listDirectoryHtml(config: WebDavConfig): Promise<RemoteFileEntry[]> {
+    if (!config.isConfigured()) {
+      return [];
+    }
+    const base: string = config.serverUrl.endsWith('/') ? config.serverUrl : config.serverUrl + '/';
+    const dir: string = config.remoteDir.startsWith('/') ? config.remoteDir.substring(1) : config.remoteDir;
+    const url: string = base + dir + (dir.endsWith('/') ? '' : '/');
+    const request = http.createHttp();
+    try {
+      const response: http.HttpResponse = await request.request(url, {
+        method: http.RequestMethod.GET,
+        header: { 'Authorization': WebDavService.authHeader(config) },
+        connectTimeout: 15000,
+        readTimeout: 15000,
+        expectDataType: http.HttpDataType.STRING
+      });
+      if (!WebDavService.ok(response.responseCode as number)) {
+        return [];
+      }
+      const html: string = response.result as string;
+      const result: RemoteFileEntry[] = [];
+      const seen: Set<string> = new Set<string>();
+      // 匹配 href 属性中的文件名（支持相对/绝对路径，忽略查询串与锚点）
+      const re: RegExp = /href\s*=\s*["']([^"']+)["']/gi;
+      let match: RegExpExecArray | null = re.exec(html);
+      while (match !== null) {
+        let href: string = match[1];
+        const q: number = href.indexOf('?');
+        if (q >= 0) { href = href.substring(0, q); }
+        const hash: number = href.indexOf('#');
+        if (hash >= 0) { href = href.substring(0, hash); }
+        let name: string = decodeURIComponent(href.substring(href.lastIndexOf('/') + 1));
+        const lower: string = name.toLowerCase();
+        if ((lower.endsWith('.txt') || lower.endsWith('.epub')) && !seen.has(name)) {
+          seen.add(name);
+          result.push({ name: name, size: -1 });
+        }
+        match = re.exec(html);
+      }
+      return result;
+    } catch (err) {
+      return [];
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /** 检查远程备份是否存在（HEAD，历史入口保留） */
+  static async exists(config: WebDavConfig): Promise<boolean> {
+    const entry: RemoteFileEntry | null = await WebDavService.headFile(config, WebDavConfig.backupFileName());
+    return entry !== null;
   }
 
   /** 测试连接（GET 根目录） */
@@ -140,13 +365,12 @@ export class WebDavService {
     try {
       const response: http.HttpResponse = await request.request(config.serverUrl, {
         method: http.RequestMethod.GET,
-        header: {
-          'Authorization': WebDavService.authHeader(config)
-        },
+        header: { 'Authorization': WebDavService.authHeader(config) },
         connectTimeout: 10000,
         readTimeout: 10000
       });
-      return response.responseCode >= 200 && response.responseCode < 400;
+      const code: number = response.responseCode as number;
+      return code >= 200 && code < 400;
     } catch (err) {
       return false;
     } finally {
